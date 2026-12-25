@@ -1,0 +1,812 @@
+(() => {
+  "use strict";
+
+  /* ==========================================================================
+     1. GAME INITIALIZATION
+     Canvas setup, shared state, constants, and main animation loop.
+     ========================================================================== */
+  const GameInit = {
+    STORAGE_KEY: "bridge_racer_best_score",
+    WIDTH: 900,
+    HEIGHT: 620,
+    ROAD_LEFT: 205,
+    ROAD_RIGHT: 695,
+    LANE_COUNT: 4,
+
+    canvas: null,
+    ctx: null,
+    rafId: null,
+    lastTime: 0,
+
+    state: null,
+
+    createInitialState() {
+      return {
+        mode: "start", // "start" | "playing" | "paused" | "levelClear" | "gameOver"
+        score: 0,
+        bestScore: Number(localStorage.getItem(this.STORAGE_KEY) || 0),
+        lives: 3,
+        levelIndex: 0,
+        distance: 0,
+        roadOffset: 0,
+        spawnTimer: 0,
+        pickupTimer: 2.2,
+        boostTimer: 0,
+        invulnTimer: 0,
+        shakeTimer: 0,
+        flashTimer: 0,
+        elapsed: 0,
+        player: {
+          x: this.WIDTH / 2,
+          y: this.HEIGHT - 120,
+          width: 44,
+          height: 78,
+          vx: 0,
+          speed: 260,
+          maxSpeed: 540,
+          minSpeed: 150,
+          tilt: 0,
+          color: "#ff4d3a",
+        },
+        enemies: [],
+        pickups: [],
+        particles: [],
+      };
+    },
+
+    init() {
+      this.canvas = document.getElementById("gameCanvas");
+      this.ctx = this.canvas.getContext("2d");
+      this.canvas.width = this.WIDTH;
+      this.canvas.height = this.HEIGHT;
+
+      this.state = this.createInitialState();
+
+      Controls.init();
+      UIManager.init();
+      UIManager.showScreen("start");
+      UIManager.updateHUD(this.state);
+
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    },
+
+    startNewGame() {
+      const best = this.state.bestScore;
+      this.state = this.createInitialState();
+      this.state.bestScore = best;
+      this.state.mode = "playing";
+      LevelManager.applyLevel(this.state, 0);
+      UIManager.showScreen("playing");
+      UIManager.updateHUD(this.state);
+    },
+
+    togglePause() {
+      if (this.state.mode === "playing") {
+        this.state.mode = "paused";
+        UIManager.showScreen("paused");
+      } else if (this.state.mode === "paused") {
+        this.state.mode = "playing";
+        this.lastTime = performance.now();
+        UIManager.showScreen("playing");
+      }
+    },
+
+    advanceLevel() {
+      const nextIdx = (this.state.levelIndex + 1) % LevelManager.levels.length;
+      LevelManager.applyLevel(this.state, nextIdx);
+      this.state.mode = "playing";
+      this.lastTime = performance.now();
+      UIManager.showScreen("playing");
+      UIManager.updateHUD(this.state);
+    },
+
+    update(dt) {
+      const s = this.state;
+      s.elapsed += dt;
+
+      if (s.mode !== "playing") {
+        // Gentle animated background while on overlays
+        s.roadOffset = (s.roadOffset + 95 * dt) % 120;
+        return;
+      }
+
+      const level = LevelManager.getCurrentLevel(s);
+
+      Controls.updatePlayer(s, dt, level);
+
+      // Move road and track distance
+      const activeSpeed = s.player.speed + (s.boostTimer > 0 ? 150 : 0);
+      s.roadOffset = (s.roadOffset + activeSpeed * dt) % 120;
+      s.distance += activeSpeed * dt * 0.22;
+      s.score += Math.floor(activeSpeed * dt * 0.08 * (s.boostTimer > 0 ? 1.5 : 1));
+
+      if (s.boostTimer > 0) s.boostTimer = Math.max(0, s.boostTimer - dt);
+      if (s.invulnTimer > 0) s.invulnTimer = Math.max(0, s.invulnTimer - dt);
+      if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - dt);
+      if (s.flashTimer > 0) s.flashTimer = Math.max(0, s.flashTimer - dt);
+
+      // Spawn and update traffic & pickups
+      LevelManager.updateSpawning(s, dt, level);
+      this.updateEntities(s, dt, activeSpeed);
+
+      // Check collisions
+      Collision.checkAll(s);
+
+      // Check level completion
+      if (s.distance >= level.targetDistance) {
+        s.distance = level.targetDistance;
+        s.score += 300 * (s.levelIndex + 1);
+        this.saveBestScore(s);
+        s.mode = "levelClear";
+        UIManager.showLevelClear(s);
+      }
+
+      UIManager.updateHUD(s);
+    },
+
+    updateEntities(s, dt, activeSpeed) {
+      for (let i = s.enemies.length - 1; i >= 0; i--) {
+        const e = s.enemies[i];
+        e.y += (activeSpeed - e.speed) * dt;
+        if (e.y > this.HEIGHT + 120 || e.y < -180) {
+          s.enemies.splice(i, 1);
+        }
+      }
+
+      for (let i = s.pickups.length - 1; i >= 0; i--) {
+        const p = s.pickups[i];
+        p.y += activeSpeed * 0.85 * dt;
+        p.pulse += dt * 5;
+        if (p.y > this.HEIGHT + 80) {
+          s.pickups.splice(i, 1);
+        }
+      }
+
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const pt = s.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          s.particles.splice(i, 1);
+        }
+      }
+    },
+
+    spawnBurst(x, y, color, count = 16) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 70 + Math.random() * 210;
+        this.state.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 3 + Math.random() * 5,
+          life: 0.35 + Math.random() * 0.35,
+          maxLife: 0.7,
+          color,
+        });
+      }
+    },
+
+    saveBestScore(s) {
+      if (s.score > s.bestScore) {
+        s.bestScore = s.score;
+        localStorage.setItem(this.STORAGE_KEY, String(s.bestScore));
+      }
+    },
+
+    loop(timestamp) {
+      const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+      this.lastTime = timestamp;
+
+      this.update(dt);
+      Renderer.render(this.ctx, this.state);
+
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    },
+  };
+
+  /* ==========================================================================
+     2. RENDERING
+     Draws the colorful water environment, bridge girders, dark road, cars,
+     pickups, and particle effects.
+     ========================================================================== */
+  const Renderer = {
+    render(ctx, s) {
+      const level = LevelManager.getCurrentLevel(s);
+      const W = GameInit.WIDTH;
+      const H = GameInit.HEIGHT;
+
+      ctx.save();
+
+      // Screen shake on collision
+      if (s.shakeTimer > 0) {
+        const mag = s.shakeTimer * 22;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      this.drawEnvironment(ctx, s, level, W, H);
+      this.drawBridgeRoad(ctx, s, level, H);
+      this.drawPickups(ctx, s);
+      this.drawEnemies(ctx, s);
+      this.drawPlayer(ctx, s);
+      this.drawParticles(ctx, s);
+
+      if (s.flashTimer > 0) {
+        ctx.fillStyle = `rgba(255, 59, 92, ${s.flashTimer * 0.45})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      ctx.restore();
+    },
+
+    drawEnvironment(ctx, s, level, W, H) {
+      // Water gradient backdrop on both sides of the bridge
+      const waterGrad = ctx.createLinearGradient(0, 0, 0, H);
+      waterGrad.addColorStop(0, level.theme.waterTop);
+      waterGrad.addColorStop(1, level.theme.waterBottom);
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Sparkling animated water ripples
+      ctx.strokeStyle = level.theme.ripple;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 16; i++) {
+        const ry = ((i * 52 + s.roadOffset * 0.55) % (H + 60)) - 30;
+        const leftX = 24 + (i % 3) * 42 + Math.sin(s.elapsed * 1.4 + i) * 10;
+        const rightX = GameInit.ROAD_RIGHT + 36 + (i % 3) * 44 + Math.cos(s.elapsed * 1.3 + i) * 10;
+
+        ctx.beginPath();
+        ctx.moveTo(leftX, ry);
+        ctx.lineTo(leftX + 38, ry);
+        ctx.moveTo(rightX, ry + 18);
+        ctx.lineTo(rightX + 38, ry + 18);
+        ctx.stroke();
+      }
+
+      // Colorful side embankments / islands peeking along outer edges
+      ctx.fillStyle = level.theme.shore;
+      ctx.fillRect(0, 0, 26, H);
+      ctx.fillRect(W - 26, 0, 26, H);
+
+      // Bridge shadow cast onto water
+      ctx.fillStyle = "rgba(5, 12, 24, 0.34)";
+      ctx.fillRect(GameInit.ROAD_LEFT - 12, 0, GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT + 44, H);
+    },
+
+    drawBridgeRoad(ctx, s, level, H) {
+      const roadX = GameInit.ROAD_LEFT;
+      const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
+      const laneW = roadW / GameInit.LANE_COUNT;
+
+      // Steel bridge deck outer trim
+      ctx.fillStyle = level.theme.girder;
+      ctx.fillRect(roadX - 24, 0, 24, H);
+      ctx.fillRect(GameInit.ROAD_RIGHT, 0, 24, H);
+
+      // Dark asphalt road surface
+      ctx.fillStyle = "#1f2430";
+      ctx.fillRect(roadX, 0, roadW, H);
+
+      // Subtle asphalt texture strips
+      ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+      for (let i = 0; i < GameInit.LANE_COUNT; i++) {
+        if (i % 2 === 0) {
+          ctx.fillRect(roadX + i * laneW, 0, laneW, H);
+        }
+      }
+
+      // Crisp yellow shoulder lines
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(roadX + 6, 0, 5, H);
+      ctx.fillRect(GameInit.ROAD_RIGHT - 11, 0, 5, H);
+
+      // Animated dashed lane dividers
+      ctx.fillStyle = "rgba(245, 247, 250, 0.78)";
+      for (let lane = 1; lane < GameInit.LANE_COUNT; lane++) {
+        const lx = roadX + lane * laneW - 3;
+        for (let y = -120; y < H + 120; y += 120) {
+          ctx.fillRect(lx, y + s.roadOffset, 6, 56);
+        }
+      }
+
+      // Red & white racing rumble curbs / guardrails
+      const stripeH = 30;
+      for (let y = -120; y < H + 120; y += stripeH) {
+        const isAccent = Math.floor((y + 120) / stripeH) % 2 === 0;
+        ctx.fillStyle = isAccent ? level.theme.railA : level.theme.railB;
+        ctx.fillRect(roadX - 10, y + (s.roadOffset % (stripeH * 2)), 10, stripeH);
+        ctx.fillRect(GameInit.ROAD_RIGHT, y + (s.roadOffset % (stripeH * 2)), 10, stripeH);
+      }
+
+      // Overhead bridge truss pillars passing by
+      for (let y = -160; y < H + 160; y += 240) {
+        const py = y + ((s.roadOffset * 2) % 240);
+        ctx.fillStyle = level.theme.pillar;
+        ctx.fillRect(roadX - 30, py, 16, 28);
+        ctx.fillRect(GameInit.ROAD_RIGHT + 14, py, 16, 28);
+
+        // Glowing bridge lamp dot
+        ctx.fillStyle = "#fff3b0";
+        ctx.beginPath();
+        ctx.arc(roadX - 22, py + 14, 4, 0, Math.PI * 2);
+        ctx.arc(GameInit.ROAD_RIGHT + 22, py + 14, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+
+    drawCar(ctx, x, y, w, h, bodyColor, isPlayer = false) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 5, -h / 2 + 6, w, h, 10);
+      ctx.fill();
+
+      // Tires
+      ctx.fillStyle = "#111318";
+      ctx.fillRect(-w / 2 - 4, -h / 2 + 12, 6, 16);
+      ctx.fillRect(w / 2 - 2, -h / 2 + 12, 6, 16);
+      ctx.fillRect(-w / 2 - 4, h / 2 - 28, 6, 16);
+      ctx.fillRect(w / 2 - 2, h / 2 - 28, 6, 16);
+
+      // Car body
+      ctx.fillStyle = bodyColor;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, 11);
+      ctx.fill();
+
+      // Center racing stripe
+      ctx.fillStyle = isPlayer ? "rgba(255, 255, 255, 0.85)" : "rgba(255, 255, 255, 0.25)";
+      ctx.fillRect(-4, -h / 2 + 3, 8, h - 6);
+
+      // Cabin & windshield
+      ctx.fillStyle = "#182438";
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 7, -h / 2 + 18, w - 14, h - 38, 6);
+      ctx.fill();
+
+      // Windshield highlight
+      ctx.fillStyle = "#8ecae6";
+      ctx.fillRect(-w / 2 + 9, -h / 2 + 21, w - 18, 12);
+
+      // Headlights & taillights
+      ctx.fillStyle = isPlayer ? "#fff3b0" : "#ffd166";
+      ctx.fillRect(-w / 2 + 6, -h / 2 + 2, 9, 4);
+      ctx.fillRect(w / 2 - 15, -h / 2 + 2, 9, 4);
+
+      ctx.fillStyle = "#ff2e63";
+      ctx.fillRect(-w / 2 + 6, h / 2 - 5, 9, 4);
+      ctx.fillRect(w / 2 - 15, h / 2 - 5, 9, 4);
+
+      ctx.restore();
+    },
+
+    drawPlayer(ctx, s) {
+      const p = s.player;
+      if (s.invulnTimer > 0 && Math.floor(s.invulnTimer * 14) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.tilt);
+
+      // Turbo exhaust flame when boosting
+      if (s.boostTimer > 0) {
+        const flameH = 18 + Math.random() * 14;
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.moveTo(-10, p.height / 2 - 2);
+        ctx.lineTo(0, p.height / 2 + flameH);
+        ctx.lineTo(10, p.height / 2 - 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      this.drawCar(ctx, 0, 0, p.width, p.height, s.boostTimer > 0 ? "#ff9f1c" : p.color, true);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    },
+
+    drawEnemies(ctx, s) {
+      for (const e of s.enemies) {
+        this.drawCar(ctx, e.x, e.y, e.width, e.height, e.color, false);
+      }
+    },
+
+    drawPickups(ctx, s) {
+      for (const p of s.pickups) {
+        const scale = 1 + Math.sin(p.pulse) * 0.1;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(scale, scale);
+
+        if (p.type === "boost") {
+          ctx.fillStyle = "#2ec4b6";
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.moveTo(2, -10);
+          ctx.lineTo(-7, 2);
+          ctx.lineTo(0, 2);
+          ctx.lineTo(-3, 10);
+          ctx.lineTo(7, -2);
+          ctx.lineTo(0, -2);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff8dc";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          ctx.fillStyle = "#b5651d";
+          ctx.font = "900 15px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("★", 0, 1);
+        }
+
+        ctx.restore();
+      }
+    },
+
+    drawParticles(ctx, s) {
+      for (const pt of s.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+  };
+
+  /* ==========================================================================
+     3. PLAYER CONTROLS
+     Keyboard input handling and smooth steering/acceleration physics.
+     ========================================================================== */
+  const Controls = {
+    keys: {},
+
+    init() {
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+          e.preventDefault();
+        }
+        const k = e.key.toLowerCase();
+        this.keys[k] = true;
+
+        if (k === "p" || k === "escape") {
+          GameInit.togglePause();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        this.keys[e.key.toLowerCase()] = false;
+      });
+    },
+
+    updatePlayer(s, dt, level) {
+      const p = s.player;
+      const moveLeft = this.keys["arrowleft"] || this.keys["a"];
+      const moveRight = this.keys["arrowright"] || this.keys["d"];
+      const accel = this.keys["arrowup"] || this.keys["w"];
+      const brake = this.keys["arrowdown"] || this.keys["s"];
+
+      const steerDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+      const steerSpeed = 360;
+
+      if (steerDir !== 0) {
+        p.vx += steerDir * steerSpeed * 5 * dt;
+        p.vx = Math.max(-steerSpeed, Math.min(steerSpeed, p.vx));
+      } else {
+        p.vx *= Math.pow(0.001, dt);
+      }
+
+      p.x += p.vx * dt;
+      p.tilt = (p.vx / steerSpeed) * 0.14;
+
+      // Clamp to bridge road boundaries
+      const minX = GameInit.ROAD_LEFT + p.width / 2 + 10;
+      const maxX = GameInit.ROAD_RIGHT - p.width / 2 - 10;
+      if (p.x < minX) {
+        p.x = minX;
+        p.vx = 0;
+      } else if (p.x > maxX) {
+        p.x = maxX;
+        p.vx = 0;
+      }
+
+      // Speed control
+      const targetCruise = level.baseSpeed;
+      if (accel) {
+        p.speed = Math.min(p.maxSpeed, p.speed + 260 * dt);
+      } else if (brake) {
+        p.speed = Math.max(p.minSpeed, p.speed - 360 * dt);
+      } else {
+        p.speed += (targetCruise - p.speed) * Math.min(1, dt * 1.8);
+      }
+    },
+  };
+
+  /* ==========================================================================
+     4. COLLISION DETECTION
+     AABB checks for traffic cars and circle-rect checks for pickups.
+     ========================================================================== */
+  const Collision = {
+    rectsOverlap(a, b) {
+      return (
+        Math.abs(a.x - b.x) < (a.width + b.width) * 0.44 &&
+        Math.abs(a.y - b.y) < (a.height + b.height) * 0.44
+      );
+    },
+
+    circleHitsRect(circle, rect) {
+      const dx = Math.abs(circle.x - rect.x);
+      const dy = Math.abs(circle.y - rect.y);
+      return dx < rect.width * 0.5 + circle.radius && dy < rect.height * 0.5 + circle.radius;
+    },
+
+    checkAll(s) {
+      const p = s.player;
+
+      // Traffic collisions
+      if (s.invulnTimer <= 0) {
+        for (let i = s.enemies.length - 1; i >= 0; i--) {
+          const e = s.enemies[i];
+          if (this.rectsOverlap(p, e)) {
+            s.enemies.splice(i, 1);
+            s.lives -= 1;
+            s.invulnTimer = 1.6;
+            s.shakeTimer = 0.35;
+            s.flashTimer = 0.5;
+            s.player.speed = Math.max(s.player.minSpeed, s.player.speed * 0.65);
+            GameInit.spawnBurst(p.x, p.y - 10, "#ff5e3a", 22);
+
+            if (s.lives <= 0) {
+              GameInit.saveBestScore(s);
+              s.mode = "gameOver";
+              UIManager.showGameOver(s);
+              return;
+            }
+            break;
+          }
+        }
+      }
+
+      // Pickup collisions
+      for (let i = s.pickups.length - 1; i >= 0; i--) {
+        const item = s.pickups[i];
+        if (this.circleHitsRect(item, p)) {
+          s.pickups.splice(i, 1);
+          if (item.type === "boost") {
+            s.boostTimer = 3.2;
+            s.score += 100;
+            GameInit.spawnBurst(item.x, item.y, "#2ec4b6", 14);
+          } else {
+            s.score += 150;
+            GameInit.spawnBurst(item.x, item.y, "#ffd166", 14);
+          }
+        }
+      }
+    },
+  };
+
+  /* ==========================================================================
+     5. LEVEL MANAGEMENT
+     Bridge themes, progressive difficulty curves, and traffic spawning.
+     ========================================================================== */
+  const LevelManager = {
+    enemyColors: ["#3a86ff", "#06d6a0", "#ffbe0b", "#8338ec", "#fb5607"],
+
+    levels: [
+      {
+        name: "SUNSET SPAN",
+        targetDistance: 900,
+        baseSpeed: 280,
+        spawnInterval: 1.05,
+        theme: {
+          waterTop: "#0d7377",
+          waterBottom: "#14919b",
+          ripple: "rgba(255, 243, 176, 0.35)",
+          shore: "#f4a261",
+          girder: "#e76f51",
+          railA: "#ff5e3a",
+          railB: "#fff8f0",
+          pillar: "#b53c25",
+        },
+      },
+      {
+        name: "EMERALD ARCH",
+        targetDistance: 1200,
+        baseSpeed: 340,
+        spawnInterval: 0.85,
+        theme: {
+          waterTop: "#136f63",
+          waterBottom: "#22a699",
+          ripple: "rgba(202, 240, 248, 0.38)",
+          shore: "#70e000",
+          girder: "#2b9348",
+          railA: "#ffd166",
+          railB: "#ffffff",
+          pillar: "#1b4332",
+        },
+      },
+      {
+        name: "CORAL HARBOR",
+        targetDistance: 1500,
+        baseSpeed: 400,
+        spawnInterval: 0.72,
+        theme: {
+          waterTop: "#1d3557",
+          waterBottom: "#457b9d",
+          ripple: "rgba(255, 183, 197, 0.36)",
+          shore: "#ff6b6b",
+          girder: "#d62828",
+          railA: "#2ec4b6",
+          railB: "#fefae0",
+          pillar: "#7f1d1d",
+        },
+      },
+    ],
+
+    getCurrentLevel(s) {
+      return this.levels[s.levelIndex % this.levels.length];
+    },
+
+    getNextLevel(s) {
+      return this.levels[(s.levelIndex + 1) % this.levels.length];
+    },
+
+    applyLevel(s, index) {
+      s.levelIndex = index;
+      s.distance = 0;
+      s.enemies = [];
+      s.pickups = [];
+      s.particles = [];
+      s.spawnTimer = 0.6;
+      s.pickupTimer = 2.0;
+      s.boostTimer = 0;
+      s.player.x = GameInit.WIDTH / 2;
+      s.player.vx = 0;
+      s.player.speed = this.getCurrentLevel(s).baseSpeed;
+    },
+
+    laneCenter(laneIndex) {
+      const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
+      const laneW = roadW / GameInit.LANE_COUNT;
+      return GameInit.ROAD_LEFT + laneW * laneIndex + laneW / 2;
+    },
+
+    updateSpawning(s, dt, level) {
+      s.spawnTimer -= dt;
+      if (s.spawnTimer <= 0) {
+        const lane = Math.floor(Math.random() * GameInit.LANE_COUNT);
+        const x = this.laneCenter(lane);
+        const tooClose = s.enemies.some((e) => Math.abs(e.x - x) < 40 && e.y < 140);
+        if (!tooClose) {
+          s.enemies.push({
+            x,
+            y: -90,
+            width: 44,
+            height: 76,
+            speed: 120 + Math.random() * 85,
+            color: this.enemyColors[Math.floor(Math.random() * this.enemyColors.length)],
+          });
+        }
+        s.spawnTimer = level.spawnInterval * (0.75 + Math.random() * 0.5);
+      }
+
+      s.pickupTimer -= dt;
+      if (s.pickupTimer <= 0) {
+        const lane = Math.floor(Math.random() * GameInit.LANE_COUNT);
+        s.pickups.push({
+          x: this.laneCenter(lane),
+          y: -40,
+          radius: 17,
+          type: Math.random() < 0.55 ? "boost" : "star",
+          pulse: 0,
+        });
+        s.pickupTimer = 3.2 + Math.random() * 2.4;
+      }
+    },
+  };
+
+  /* ==========================================================================
+     6. UI MANAGEMENT
+     Screen transitions, HUD updates, and button event bindings.
+     ========================================================================== */
+  const UIManager = {
+    els: {},
+
+    init() {
+      this.els = {
+        hud: document.getElementById("hud"),
+        startScreen: document.getElementById("startScreen"),
+        pauseScreen: document.getElementById("pauseScreen"),
+        levelClearScreen: document.getElementById("levelClearScreen"),
+        gameOverScreen: document.getElementById("gameOverScreen"),
+
+        hudScore: document.getElementById("hudScore"),
+        hudLevel: document.getElementById("hudLevel"),
+        hudLevelName: document.getElementById("hudLevelName"),
+        hudDistance: document.getElementById("hudDistance"),
+        hudSpeed: document.getElementById("hudSpeed"),
+        hudLives: document.getElementById("hudLives"),
+        progressFill: document.getElementById("progressFill"),
+
+        startBestScore: document.getElementById("startBestScore"),
+        levelClearTitle: document.getElementById("levelClearTitle"),
+        clearScore: document.getElementById("clearScore"),
+        nextLevelName: document.getElementById("nextLevelName"),
+        finalScore: document.getElementById("finalScore"),
+        finalBestScore: document.getElementById("finalBestScore"),
+        finalLevel: document.getElementById("finalLevel"),
+      };
+
+      document.getElementById("startBtn").addEventListener("click", () => GameInit.startNewGame());
+      document.getElementById("pauseBtn").addEventListener("click", () => GameInit.togglePause());
+      document.getElementById("resumeBtn").addEventListener("click", () => GameInit.togglePause());
+      document.getElementById("restartFromPauseBtn").addEventListener("click", () => GameInit.startNewGame());
+      document.getElementById("nextLevelBtn").addEventListener("click", () => GameInit.advanceLevel());
+      document.getElementById("retryBtn").addEventListener("click", () => GameInit.startNewGame());
+    },
+
+    showScreen(name) {
+      this.els.hud.hidden = name === "start";
+      this.els.startScreen.hidden = name !== "start";
+      this.els.pauseScreen.hidden = name !== "paused";
+      this.els.levelClearScreen.hidden = name !== "levelClear";
+      this.els.gameOverScreen.hidden = name !== "gameOver";
+    },
+
+    updateHUD(s) {
+      const level = LevelManager.getCurrentLevel(s);
+      const pct = Math.min(100, (s.distance / level.targetDistance) * 100);
+      const displaySpeed = Math.round((s.player.speed + (s.boostTimer > 0 ? 150 : 0)) * 0.34);
+
+      this.els.hudScore.textContent = s.score.toLocaleString();
+      this.els.hudLevel.textContent = String(s.levelIndex + 1);
+      this.els.hudLevelName.textContent = level.name;
+      this.els.hudDistance.textContent = `${Math.floor(s.distance)} / ${level.targetDistance}m`;
+      this.els.hudSpeed.textContent = String(displaySpeed);
+      this.els.hudLives.textContent = "♥".repeat(Math.max(0, s.lives)) || "—";
+      this.els.progressFill.style.width = `${pct}%`;
+      this.els.startBestScore.textContent = s.bestScore.toLocaleString();
+    },
+
+    showLevelClear(s) {
+      const next = LevelManager.getNextLevel(s);
+      this.els.levelClearTitle.textContent = `LEVEL ${s.levelIndex + 1} CLEAR!`;
+      this.els.clearScore.textContent = s.score.toLocaleString();
+      this.els.nextLevelName.textContent = next.name;
+      this.showScreen("levelClear");
+    },
+
+    showGameOver(s) {
+      this.els.finalScore.textContent = s.score.toLocaleString();
+      this.els.finalBestScore.textContent = s.bestScore.toLocaleString();
+      this.els.finalLevel.textContent = String(s.levelIndex + 1);
+      this.showScreen("gameOver");
+    },
+  };
+
+  window.addEventListener("DOMContentLoaded", () => GameInit.init());
+})();

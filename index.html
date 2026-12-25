@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bridge Racer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="game-frame" id="gameFrame">
+      <!-- Centered 2D Game Canvas -->
+      <canvas id="gameCanvas" width="900" height="620" aria-label="Bridge Racer Game Canvas"></canvas>
+
+      <!-- Top HUD Overlay -->
+      <div class="hud" id="hud" hidden>
+        <div class="hud-group">
+          <div class="hud-card">
+            <span class="hud-label">SCORE</span>
+            <span class="hud-value" id="hudScore">0</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">LEVEL</span>
+            <span class="hud-value" id="hudLevel">1</span>
+          </div>
+        </div>
+
+        <div class="hud-progress">
+          <div class="hud-progress-header">
+            <span class="hud-label" id="hudLevelName">SUNSET SPAN</span>
+            <span class="hud-label" id="hudDistance">0 / 1000m</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div class="hud-card speed-card">
+            <span class="hud-label">SPEED</span>
+            <span class="hud-value"><span id="hudSpeed">0</span><small> km/h</small></span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">LIVES</span>
+            <span class="hud-value lives-value" id="hudLives">♥♥♥</span>
+          </div>
+          <button class="icon-btn" id="pauseBtn" type="button" title="Pause (P)">❚❚</button>
+        </div>
+      </div>
+
+      <!-- Start Screen Overlay -->
+      <div class="overlay" id="startScreen">
+        <div class="panel">
+          <div class="badge">ARCADE 2D RACING</div>
+          <h1 class="title">BRIDGE <span>RACER</span></h1>
+          <p class="subtitle">
+            Race across elevated steel bridges over sunlit waters. Dodge traffic, grab fuel boosts, and cross each span before time runs out!
+          </p>
+          <div class="controls-grid">
+            <div class="control-item"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> Steer</div>
+            <div class="control-item"><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</div>
+            <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake</div>
+            <div class="control-item"><kbd>P</kbd> / <kbd>Esc</kbd> Pause</div>
+          </div>
+          <button class="primary-btn" id="startBtn" type="button">START RACE</button>
+          <div class="high-score-line">BEST SCORE: <span id="startBestScore">0</span></div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div class="overlay" id="pauseScreen" hidden>
+        <div class="panel compact">
+          <h2 class="overlay-title">PAUSED</h2>
+          <p class="subtitle">Take a breather on the bridge.</p>
+          <div class="btn-row">
+            <button class="primary-btn" id="resumeBtn" type="button">RESUME</button>
+            <button class="secondary-btn" id="restartFromPauseBtn" type="button">RESTART</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Clear Overlay -->
+      <div class="overlay" id="levelClearScreen" hidden>
+        <div class="panel compact">
+          <div class="badge accent">SPAN COMPLETE</div>
+          <h2 class="overlay-title" id="levelClearTitle">LEVEL 1 CLEAR!</h2>
+          <p class="subtitle" id="levelClearSubtitle">Bonus awarded for clean driving.</p>
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="hud-label">SCORE</span>
+              <span class="stat-val" id="clearScore">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">NEXT SPAN</span>
+              <span class="stat-val" id="nextLevelName">EMERALD ARCH</span>
+            </div>
+          </div>
+          <button class="primary-btn" id="nextLevelBtn" type="button">NEXT LEVEL</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="overlay" id="gameOverScreen" hidden>
+        <div class="panel compact">
+          <div class="badge danger">CRASHED OUT</div>
+          <h2 class="overlay-title">GAME OVER</h2>
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="hud-label">FINAL SCORE</span>
+              <span class="stat-val" id="finalScore">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">BEST</span>
+              <span class="stat-val" id="finalBestScore">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">LEVEL</span>
+              <span class="stat-val" id="finalLevel">1</span>
+            </div>
+          </div>
+          <button class="primary-btn" id="retryBtn" type="button">RACE AGAIN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
