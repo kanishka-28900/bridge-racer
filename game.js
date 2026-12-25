@@ -50,6 +50,8 @@
         },
         enemies: [],
         pickups: [],
+        gaps: [],
+        gapTimer: 4.5,
         particles: [],
       };
     },
@@ -173,6 +175,46 @@
           s.particles.splice(i, 1);
         }
       }
+
+      // Update track gaps & extending bridge animations
+      for (let i = s.gaps.length - 1; i >= 0; i--) {
+        const g = s.gaps[i];
+        g.y += activeSpeed * dt;
+
+        // Auto-activate when driving over the glowing trigger pad
+        if (!g.activated && !g.triggeredOnce) {
+          const tx = LevelManager.laneCenter(g.triggerLane);
+          const ty = g.y + g.height + 92;
+          const p = s.player;
+          if (Math.abs(p.x - tx) < 42 && Math.abs(p.y - ty) < 42) {
+            this.activateGapBridge(g);
+          }
+        }
+
+        // Smoothly animate the temporary bridge extending across the gap
+        if (g.activated && g.bridgeProgress < 1) {
+          g.bridgeProgress = Math.min(1, g.bridgeProgress + dt * 2.4);
+        }
+
+        // Award bonus once when crossing a fully deployed bridge
+        if (g.activated && g.bridgeProgress >= 0.72 && !g.bonusAwarded && s.player.y < g.y + g.height * 0.5) {
+          g.bonusAwarded = true;
+          s.score += 120;
+          this.spawnBurst(s.player.x, s.player.y, "#2ec4b6", 12);
+        }
+
+        if (g.y > this.HEIGHT + 160) {
+          s.gaps.splice(i, 1);
+        }
+      }
+    },
+
+    activateGapBridge(g) {
+      if (!g || g.activated) return;
+      g.activated = true;
+      g.triggeredOnce = true;
+      SoundManager.playBridgeExtend();
+      this.spawnBurst(LevelManager.laneCenter(g.triggerLane), g.y + g.height * 0.5, "#2ec4b6", 16);
     },
 
     spawnBurst(x, y, color, count = 16) {
@@ -231,6 +273,7 @@
 
       this.drawEnvironment(ctx, s, level, W, H);
       this.drawBridgeRoad(ctx, s, level, H);
+      this.drawGaps(ctx, s, level);
       this.drawPickups(ctx, s);
       this.drawEnemies(ctx, s);
       this.drawPlayer(ctx, s);
@@ -673,6 +716,97 @@
       ctx.globalAlpha = 1;
     },
 
+    drawGaps(ctx, s, level) {
+      const roadX = GameInit.ROAD_LEFT;
+      const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
+
+      for (const g of s.gaps) {
+        // Open water chasm cutting through the bridge deck
+        const gapGrad = ctx.createLinearGradient(0, g.y, 0, g.y + g.height);
+        gapGrad.addColorStop(0, "#05192e");
+        gapGrad.addColorStop(0.5, level.theme.waterTop);
+        gapGrad.addColorStop(1, "#05192e");
+        ctx.fillStyle = gapGrad;
+        ctx.fillRect(roadX, g.y, roadW, g.height);
+
+        // Animated water streaks inside the gap
+        ctx.strokeStyle = level.theme.ripple;
+        ctx.lineWidth = 2;
+        for (let r = 0; r < 4; r++) {
+          const ry = g.y + 18 + r * 26;
+          const rx = roadX + 40 + ((s.elapsed * 90 + r * 110) % (roadW - 120));
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + 46, ry);
+          ctx.stroke();
+        }
+
+        // Exposed broken deck edges with yellow/black hazard stripes
+        const stripeW = 24;
+        for (let sx = roadX; sx < GameInit.ROAD_RIGHT; sx += stripeW) {
+          const isYellow = Math.floor((sx - roadX) / stripeW) % 2 === 0;
+          ctx.fillStyle = isYellow ? "#ffd166" : "#111827";
+          ctx.fillRect(sx, g.y - 8, Math.min(stripeW, GameInit.ROAD_RIGHT - sx), 8);
+          ctx.fillRect(sx, g.y + g.height, Math.min(stripeW, GameInit.ROAD_RIGHT - sx), 8);
+        }
+
+        // Trigger pad placed ahead of the gap
+        const tx = LevelManager.laneCenter(g.triggerLane);
+        const ty = g.y + g.height + 92;
+        const pulse = 0.7 + Math.sin(s.elapsed * 8) * 0.3;
+
+        ctx.save();
+        ctx.fillStyle = g.activated ? "rgba(46, 196, 182, 0.35)" : `rgba(255, 209, 102, ${0.28 + pulse * 0.28})`;
+        ctx.strokeStyle = g.activated ? "#2ec4b6" : "#ffd166";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(tx - 34, ty - 24, 68, 48, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = g.activated ? "#e6fffa" : "#fff8dc";
+        ctx.font = "900 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(g.activated ? "ACTIVE" : "BRIDGE", tx, ty - 6);
+        ctx.font = "700 9px sans-serif";
+        ctx.fillText(g.activated ? "✓" : "SPACE / DRIVE", tx, ty + 9);
+        ctx.restore();
+
+        // Animated temporary bridge extending across the gap
+        if (g.bridgeProgress > 0) {
+          const extW = roadW * g.bridgeProgress;
+          const startX = g.fromLeft ? roadX : GameInit.ROAD_RIGHT - extW;
+
+          // Bridge deck shadow
+          ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+          ctx.fillRect(startX, g.y + 8, extW, g.height - 6);
+
+          // Glowing steel temporary deck
+          ctx.fillStyle = "#2b3a4a";
+          ctx.fillRect(startX, g.y + 2, extW, g.height - 4);
+
+          // Metal plank ribs
+          ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+          for (let px = startX + 12; px < startX + extW - 6; px += 22) {
+            ctx.fillRect(px, g.y + 6, 6, g.height - 12);
+          }
+
+          // Neon teal side rails
+          ctx.fillStyle = "#2ec4b6";
+          ctx.fillRect(startX, g.y + 2, extW, 6);
+          ctx.fillRect(startX, g.y + g.height - 8, extW, 6);
+
+          // Glowing leading edge while extending
+          if (g.bridgeProgress < 1) {
+            const leadX = g.fromLeft ? startX + extW - 4 : startX;
+            ctx.fillStyle = "#ffd166";
+            ctx.fillRect(leadX, g.y + 2, 6, g.height - 4);
+          }
+        }
+      }
+    },
+
     drawEnemies(ctx, s) {
       for (const e of s.enemies) {
         this.drawCar(ctx, e.x, e.y, e.width, e.height, e.color, false);
@@ -764,6 +898,14 @@
 
         if (k === "p" || k === "escape") {
           GameInit.togglePause();
+        } else if ((k === " " || k === "e") && GameInit.state && GameInit.state.mode === "playing") {
+          const p = GameInit.state.player;
+          const nearbyGap = GameInit.state.gaps.find(
+            (g) => !g.activated && g.y + g.height < p.y + 40 && g.y + g.height > p.y - 360
+          );
+          if (nearbyGap) {
+            GameInit.activateGapBridge(nearbyGap);
+          }
         }
       });
 
@@ -889,6 +1031,33 @@
         }
       }
 
+      // Gap chasm collisions (fall in if bridge isn't extended!)
+      if (s.invulnTimer <= 0) {
+        for (const g of s.gaps) {
+          const inGapY = p.y > g.y + 16 && p.y < g.y + g.height - 16;
+          if (inGapY && g.bridgeProgress < 0.72) {
+            s.lives -= 1;
+            s.invulnTimer = 1.8;
+            s.shakeTimer = 0.45;
+            s.flashTimer = 0.55;
+            s.player.speed = Math.max(s.player.minSpeed, s.player.speed * 0.6);
+            GameInit.spawnBurst(p.x, p.y, "#38bdf8", 24);
+            SoundManager.playCrash();
+            // Auto-deploy the bridge after respawn so player isn't trapped
+            g.activated = true;
+            g.bridgeProgress = 1;
+
+            if (s.lives <= 0) {
+              GameInit.saveBestScore(s);
+              s.mode = "gameOver";
+              UIManager.showGameOver(s);
+              return;
+            }
+            break;
+          }
+        }
+      }
+
       // Pickup collisions
       for (let i = s.pickups.length - 1; i >= 0; i--) {
         const item = s.pickups[i];
@@ -980,6 +1149,8 @@
       s.distance = 0;
       s.enemies = [];
       s.pickups = [];
+      s.gaps = [];
+      s.gapTimer = 4.2;
       s.particles = [];
       s.spawnTimer = 0.6;
       s.pickupTimer = 2.0;
@@ -1025,6 +1196,23 @@
           pulse: 0,
         });
         s.pickupTimer = 3.2 + Math.random() * 2.4;
+      }
+
+      // Periodically spawn open-water track gaps with bridge triggers
+      s.gapTimer -= dt;
+      if (s.gapTimer <= 0 && s.gaps.length === 0) {
+        const triggerLane = Math.floor(Math.random() * GameInit.LANE_COUNT);
+        s.gaps.push({
+          y: -210,
+          height: 118,
+          triggerLane,
+          fromLeft: triggerLane < GameInit.LANE_COUNT / 2,
+          activated: false,
+          triggeredOnce: false,
+          bonusAwarded: false,
+          bridgeProgress: 0,
+        });
+        s.gapTimer = Math.max(5.5, 8.2 - s.levelIndex * 1.1);
       }
     },
   };
@@ -1085,6 +1273,12 @@
 
     playCrash() {
       this.tone(130, 0.22, "sawtooth", 0.12);
+    },
+
+    playBridgeExtend() {
+      this.tone(360, 0.12, "square", 0.06);
+      setTimeout(() => this.tone(540, 0.14, "triangle", 0.08), 80);
+      setTimeout(() => this.tone(720, 0.18, "sine", 0.08), 160);
     },
   };
 
