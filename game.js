@@ -35,6 +35,9 @@
         invulnTimer: 0,
         shakeTimer: 0,
         flashTimer: 0,
+        falling: false,
+        fallTimer: 0,
+        fallSpin: 0,
         elapsed: 0,
         player: {
           x: this.WIDTH / 2,
@@ -115,6 +118,29 @@
       }
 
       const level = LevelManager.getCurrentLevel(s);
+
+      // Handle falling-into-gap animation before transitioning to Game Over
+      if (s.falling) {
+        s.fallTimer += dt;
+        s.fallSpin += dt * 4.5;
+        s.player.speed = Math.max(0, s.player.speed - 240 * dt);
+        s.roadOffset = (s.roadOffset + s.player.speed * 0.25 * dt) % 120;
+        for (let i = s.particles.length - 1; i >= 0; i--) {
+          const pt = s.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) s.particles.splice(i, 1);
+        }
+        if (s.fallTimer >= 0.95) {
+          s.falling = false;
+          s.lives = 0;
+          this.saveBestScore(s);
+          s.mode = "gameOver";
+          UIManager.showGameOver(s);
+        }
+        return;
+      }
 
       Controls.updatePlayer(s, dt, level);
 
@@ -571,7 +597,14 @@
 
       ctx.save();
       ctx.translate(p.x, p.y + vibY);
-      ctx.rotate(p.tilt);
+      if (s.falling) {
+        const shrink = Math.max(0.18, 1 - s.fallTimer * 0.85);
+        ctx.scale(shrink, shrink);
+        ctx.rotate(s.fallSpin);
+        ctx.globalAlpha = Math.max(0, 1 - s.fallTimer * 1.05);
+      } else {
+        ctx.rotate(p.tilt);
+      }
 
       // 1. Layered soft ground shadow
       ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
@@ -1031,29 +1064,35 @@
         }
       }
 
-      // Gap chasm collisions (fall in if bridge isn't extended!)
-      if (s.invulnTimer <= 0) {
-        for (const g of s.gaps) {
-          const inGapY = p.y > g.y + 16 && p.y < g.y + g.height - 16;
-          if (inGapY && g.bridgeProgress < 0.72) {
-            s.lives -= 1;
-            s.invulnTimer = 1.8;
-            s.shakeTimer = 0.45;
-            s.flashTimer = 0.55;
-            s.player.speed = Math.max(s.player.minSpeed, s.player.speed * 0.6);
-            GameInit.spawnBurst(p.x, p.y, "#38bdf8", 24);
-            SoundManager.playCrash();
-            // Auto-deploy the bridge after respawn so player isn't trapped
-            g.activated = true;
-            g.bridgeProgress = 1;
+      // Accurate gap & temporary bridge collision detection
+      if (!s.falling) {
+        const roadX = GameInit.ROAD_LEFT;
+        const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
+        const carTop = p.y - p.height * 0.36;
+        const carBottom = p.y + p.height * 0.36;
 
-            if (s.lives <= 0) {
-              GameInit.saveBestScore(s);
-              s.mode = "gameOver";
-              UIManager.showGameOver(s);
-              return;
-            }
-            break;
+        for (const g of s.gaps) {
+          const inGapY = carBottom > g.y + 8 && carTop < g.y + g.height - 8;
+          if (!inGapY) continue;
+
+          // Check whether the temporary bridge actually spans beneath the car's center X
+          const extW = roadW * g.bridgeProgress;
+          const startX = g.fromLeft ? roadX : GameInit.ROAD_RIGHT - extW;
+          const endX = startX + extW;
+          const onActiveBridge =
+            g.bridgeProgress > 0 &&
+            p.x - p.width * 0.25 >= startX &&
+            p.x + p.width * 0.25 <= endX;
+
+          if (!onActiveBridge) {
+            s.falling = true;
+            s.fallTimer = 0;
+            s.fallSpin = p.tilt;
+            s.shakeTimer = 0.5;
+            s.flashTimer = 0.6;
+            GameInit.spawnBurst(p.x, p.y, "#38bdf8", 28);
+            SoundManager.playCrash();
+            return;
           }
         }
       }
