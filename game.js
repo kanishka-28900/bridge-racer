@@ -738,11 +738,21 @@
   };
 
   /* ==========================================================================
-     3. PLAYER CONTROLS
-     Keyboard input handling and smooth steering/acceleration physics.
+     3. PLAYER CONTROLS & CORE RACING PHYSICS
+     Acceleration, max speed, braking, rolling friction, steering sensitivity,
+     and smooth vehicle handling.
      ========================================================================== */
   const Controls = {
     keys: {},
+    physics: {
+      accelRate: 310,
+      brakeRate: 440,
+      coastFriction: 115,
+      steerSensitivity: 1.0,
+      baseSteerSpeed: 375,
+      steerAccel: 2200,
+      lateralFriction: 0.0008,
+    },
 
     init() {
       window.addEventListener("keydown", (e) => {
@@ -764,24 +774,47 @@
 
     updatePlayer(s, dt, level) {
       const p = s.player;
+      const cfg = this.physics;
       const moveLeft = this.keys["arrowleft"] || this.keys["a"];
       const moveRight = this.keys["arrowright"] || this.keys["d"];
       const accel = this.keys["arrowup"] || this.keys["w"];
       const brake = this.keys["arrowdown"] || this.keys["s"];
 
-      const steerDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
-      const steerSpeed = 360;
-
-      if (steerDir !== 0) {
-        p.vx += steerDir * steerSpeed * 5 * dt;
-        p.vx = Math.max(-steerSpeed, Math.min(steerSpeed, p.vx));
+      // Longitudinal physics: acceleration, braking, and natural rolling friction
+      const levelMaxSpeed = Math.min(p.maxSpeed, level.baseSpeed + 220);
+      if (accel) {
+        p.speed = Math.min(levelMaxSpeed, p.speed + cfg.accelRate * dt);
+      } else if (brake) {
+        p.speed = Math.max(p.minSpeed, p.speed - cfg.brakeRate * dt);
       } else {
-        p.vx *= Math.pow(0.001, dt);
+        // Apply smooth rolling friction toward level cruise floor
+        const targetCruise = Math.max(p.minSpeed, level.baseSpeed * 0.92);
+        if (p.speed > targetCruise) {
+          p.speed = Math.max(targetCruise, p.speed - cfg.coastFriction * dt);
+        } else {
+          p.speed = Math.min(targetCruise, p.speed + cfg.coastFriction * 0.85 * dt);
+        }
+      }
+
+      // Speed-sensitive steering (agile at low/mid speed, stable at top speed)
+      const speedRatio = Math.max(0, Math.min(1, (p.speed - p.minSpeed) / (p.maxSpeed - p.minSpeed)));
+      const effectiveSteerSpeed = cfg.baseSteerSpeed * cfg.steerSensitivity * (0.9 + (1 - speedRatio * 0.25) * 0.2);
+
+      const steerDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+      if (steerDir !== 0) {
+        p.vx += steerDir * cfg.steerAccel * dt;
+        p.vx = Math.max(-effectiveSteerSpeed, Math.min(effectiveSteerSpeed, p.vx));
+      } else {
+        // Crisp lateral tire friction when returning to straight line
+        p.vx *= Math.pow(cfg.lateralFriction, dt);
+        if (Math.abs(p.vx) < 2) p.vx = 0;
       }
 
       p.x += p.vx * dt;
-      p.tilt = (p.vx / steerSpeed) * 0.14;
-      p.steerAngle = (steerDir !== 0 ? steerDir * 0.28 : p.tilt * 1.4);
+      const targetTilt = (p.vx / effectiveSteerSpeed) * 0.14;
+      p.tilt += (targetTilt - p.tilt) * Math.min(1, dt * 14);
+      const targetSteerAngle = steerDir !== 0 ? steerDir * 0.28 : p.tilt * 1.4;
+      p.steerAngle += (targetSteerAngle - (p.steerAngle || 0)) * Math.min(1, dt * 16);
 
       // Clamp to bridge road boundaries
       const minX = GameInit.ROAD_LEFT + p.width / 2 + 10;
@@ -806,16 +839,6 @@
           maxLife: 0.22,
           color: "rgba(220, 228, 240, 0.55)",
         });
-      }
-
-      // Speed control
-      const targetCruise = level.baseSpeed;
-      if (accel) {
-        p.speed = Math.min(p.maxSpeed, p.speed + 260 * dt);
-      } else if (brake) {
-        p.speed = Math.max(p.minSpeed, p.speed - 360 * dt);
-      } else {
-        p.speed += (targetCruise - p.speed) * Math.min(1, dt * 1.8);
       }
     },
   };
