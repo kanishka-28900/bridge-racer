@@ -322,12 +322,14 @@
 
       this.drawEnvironment(ctx, s, level, W, H);
       this.drawBridgeRoad(ctx, s, level, H);
+      this.drawFinishLine(ctx, s, level);
       this.drawGaps(ctx, s, level);
       this.drawPickups(ctx, s);
       this.drawEnemies(ctx, s);
       this.drawPlayer(ctx, s);
       this.drawParticles(ctx, s);
       this.drawSpeedLines(ctx, s, W, H);
+      this.drawTutorialHint(ctx, s, W);
 
       if (s.flashTimer > 0) {
         ctx.fillStyle = `rgba(255, 59, 92, ${s.flashTimer * 0.45})`;
@@ -773,6 +775,64 @@
       ctx.globalAlpha = 1;
     },
 
+    drawFinishLine(ctx, s, level) {
+      const remaining = level.targetDistance - s.distance;
+      if (remaining > 180) return;
+
+      const fy = s.player.y - remaining * 3.8;
+      if (fy < -60 || fy > GameInit.HEIGHT + 60) return;
+
+      const roadX = GameInit.ROAD_LEFT;
+      const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
+      const sq = 20;
+      const rows = 2;
+
+      for (let r = 0; r < rows; r++) {
+        for (let x = 0; x < roadW; x += sq) {
+          const isWhite = (Math.floor(x / sq) + r) % 2 === 0;
+          ctx.fillStyle = isWhite ? "#f8fafc" : "#0f172a";
+          ctx.fillRect(roadX + x, fy + r * sq, Math.min(sq, roadW - x), sq);
+        }
+      }
+
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "900 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINISH", roadX + roadW / 2, fy - 10);
+    },
+
+    drawTutorialHint(ctx, s, W) {
+      if (s.mode !== "playing" || s.levelIndex !== 0 || s.falling) return;
+
+      let hint = "";
+      const readyGap = s.gaps.find(
+        (g) => !g.activated && g.y + g.height < s.player.y + 50 && g.y + g.height > s.player.y - 420
+      );
+
+      if (readyGap) {
+        hint = "GAP AHEAD! PRESS SPACE OR DRIVE ON THE GLOWING PAD";
+      } else if (s.distance < 190) {
+        hint = "HOLD W / ↑ TO ACCELERATE  •  S / ↓ TO BRAKE  •  A / D TO STEER";
+      }
+
+      if (!hint) return;
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 20, 34, 0.84)";
+      ctx.strokeStyle = readyGap ? "#ffd166" : "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 235, 86, 470, 34, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = readyGap ? "#ffd166" : "#f5f7fa";
+      ctx.font = "800 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(hint, W / 2, 103);
+      ctx.restore();
+    },
+
     drawGaps(ctx, s, level) {
       const roadX = GameInit.ROAD_LEFT;
       const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
@@ -1178,8 +1238,8 @@
       {
         name: "SUNSET SPAN",
         targetDistance: 900,
-        baseSpeed: 280,
-        spawnInterval: 1.05,
+        baseSpeed: 240,
+        spawnInterval: 1.9,
         theme: {
           waterTop: "#0d7377",
           waterBottom: "#14919b",
