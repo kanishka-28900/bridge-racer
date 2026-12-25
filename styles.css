@@ -135,6 +135,22 @@ body {
   color: var(--text-muted);
 }
 
+.hud-card.timer-warning {
+  border-color: var(--danger);
+  background: rgba(255, 59, 92, 0.28);
+  box-shadow: 0 0 18px rgba(255, 59, 92, 0.6);
+  animation: timerPulse 0.55s ease-in-out infinite alternate;
+}
+
+.hud-card.timer-warning .hud-value {
+  color: #ffe5ec;
+}
+
+@keyframes timerPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
 .hud-label {
   font-size: 10px;
   font-weight: 700;

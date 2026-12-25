@@ -36,6 +36,8 @@
         shakeTimer: 0,
         flashTimer: 0,
         camX: 0,
+        timeLimit: 0,
+        timeRemaining: 0,
         falling: false,
         fallTimer: 0,
         fallSpin: 0,
@@ -189,6 +191,18 @@
 
       // Check collisions
       Collision.checkAll(s);
+
+      // Level 2+ countdown timer
+      if (s.timeLimit > 0) {
+        s.timeRemaining = Math.max(0, s.timeRemaining - dt);
+        if (s.timeRemaining <= 0) {
+          SoundManager.playCrash();
+          this.saveBestScore(s);
+          s.mode = "gameOver";
+          UIManager.showGameOver(s);
+          return;
+        }
+      }
 
       // Check level completion
       if (s.distance >= level.targetDistance) {
@@ -1368,6 +1382,7 @@
         targetDistance: 1200,
         baseSpeed: 340,
         spawnInterval: 0.85,
+        timeLimit: 45,
         theme: {
           waterTop: "#136f63",
           waterBottom: "#22a699",
@@ -1384,6 +1399,7 @@
         targetDistance: 1500,
         baseSpeed: 400,
         spawnInterval: 0.72,
+        timeLimit: 48,
         theme: {
           waterTop: "#1d3557",
           waterBottom: "#457b9d",
@@ -1418,9 +1434,12 @@
       s.spawnTimer = 0.6;
       s.pickupTimer = 2.0;
       s.boostTimer = 0;
+      const level = this.getCurrentLevel(s);
+      s.timeLimit = level.timeLimit || 0;
+      s.timeRemaining = s.timeLimit;
       s.player.x = GameInit.WIDTH / 2;
       s.player.vx = 0;
-      s.player.speed = this.getCurrentLevel(s).baseSpeed;
+      s.player.speed = level.baseSpeed;
     },
 
     laneCenter(laneIndex) {
@@ -1687,10 +1706,23 @@
 
       this.els.hudScore.textContent = s.score.toLocaleString();
       if (this.els.hudTime) {
-        const totalSec = Math.floor(s.elapsed);
-        const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
-        const secs = String(totalSec % 60).padStart(2, "0");
-        this.els.hudTime.textContent = `${mins}:${secs}`;
+        const card = this.els.hudTime.parentElement;
+        const label = card ? card.querySelector(".hud-label") : null;
+        if (s.timeLimit > 0) {
+          const secsLeft = Math.ceil(s.timeRemaining);
+          const mins = String(Math.floor(secsLeft / 60)).padStart(2, "0");
+          const secs = String(secsLeft % 60).padStart(2, "0");
+          this.els.hudTime.textContent = `${mins}:${secs}`;
+          if (label) label.textContent = "⏳ LEFT";
+          if (card) card.classList.toggle("timer-warning", s.timeRemaining <= 10);
+        } else {
+          const totalSec = Math.floor(s.elapsed);
+          const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+          const secs = String(totalSec % 60).padStart(2, "0");
+          this.els.hudTime.textContent = `${mins}:${secs}`;
+          if (label) label.textContent = "⏱ TIME";
+          if (card) card.classList.remove("timer-warning");
+        }
       }
       this.els.hudLevel.textContent = String(s.levelIndex + 1);
       this.els.hudLevelName.textContent = level.name;
