@@ -35,6 +35,7 @@
         invulnTimer: 0,
         shakeTimer: 0,
         flashTimer: 0,
+        camX: 0,
         falling: false,
         fallTimer: 0,
         fallSpin: 0,
@@ -155,6 +156,26 @@
       if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - dt);
       if (s.flashTimer > 0) s.flashTimer = Math.max(0, s.flashTimer - dt);
 
+      // Smooth horizontal camera sway following player position
+      const targetCamX = (GameInit.WIDTH / 2 - s.player.x) * 0.045;
+      s.camX += (targetCamX - s.camX) * Math.min(1, dt * 6);
+
+      // Ambient rear-tire road dust particles scaling with speed
+      const speedRatio = Math.max(0, Math.min(1, (activeSpeed - s.player.minSpeed) / (s.player.maxSpeed - s.player.minSpeed)));
+      if (Math.random() < 0.15 + speedRatio * 0.45) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        s.particles.push({
+          x: s.player.x + side * (s.player.width * 0.42),
+          y: s.player.y + s.player.height * 0.42,
+          vx: (Math.random() - 0.5) * 28,
+          vy: 75 + speedRatio * 110 + Math.random() * 40,
+          size: 2.2 + Math.random() * (2.5 + speedRatio * 2),
+          life: 0.24 + Math.random() * 0.14,
+          maxLife: 0.38,
+          color: s.boostTimer > 0 ? "rgba(46, 196, 182, 0.55)" : "rgba(210, 220, 232, 0.42)",
+        });
+      }
+
       // Spawn and update traffic & pickups
       LevelManager.updateSpawning(s, dt, level);
       this.updateEntities(s, dt, activeSpeed);
@@ -239,6 +260,7 @@
       if (!g || g.activated) return;
       g.activated = true;
       g.triggeredOnce = true;
+      this.state.shakeTimer = Math.max(this.state.shakeTimer, 0.18);
       SoundManager.playBridgeExtend();
       this.spawnBurst(LevelManager.laneCenter(g.triggerLane), g.y + g.height * 0.5, "#2ec4b6", 16);
     },
@@ -291,7 +313,8 @@
 
       ctx.save();
 
-      // Screen shake on collision
+      // Smooth camera sway + screen shake
+      ctx.translate(s.camX || 0, 0);
       if (s.shakeTimer > 0) {
         const mag = s.shakeTimer * 22;
         ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
@@ -304,6 +327,7 @@
       this.drawEnemies(ctx, s);
       this.drawPlayer(ctx, s);
       this.drawParticles(ctx, s);
+      this.drawSpeedLines(ctx, s, W, H);
 
       if (s.flashTimer > 0) {
         ctx.fillStyle = `rgba(255, 59, 92, ${s.flashTimer * 0.45})`;
@@ -901,6 +925,32 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    },
+
+    drawSpeedLines(ctx, s, W, H) {
+      if (s.mode !== "playing" || s.falling) return;
+      const activeSpeed = s.player.speed + (s.boostTimer > 0 ? 150 : 0);
+      const intensity = Math.max(0, Math.min(1, (activeSpeed - 320) / 280));
+      if (intensity <= 0.05) return;
+
+      ctx.save();
+      ctx.strokeStyle = s.boostTimer > 0
+        ? `rgba(46, 196, 182, ${0.22 + intensity * 0.3})`
+        : `rgba(255, 255, 255, ${0.12 + intensity * 0.22})`;
+      ctx.lineWidth = s.boostTimer > 0 ? 2.5 : 1.5;
+
+      const count = 10;
+      for (let i = 0; i < count; i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        const x = side < 0 ? 45 + ((i * 37) % 140) : W - 45 - ((i * 41) % 140);
+        const len = 45 + intensity * 65;
+        const y = ((s.elapsed * (650 + intensity * 450) + i * 117) % (H + len)) - len;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + len);
+        ctx.stroke();
+      }
+      ctx.restore();
     },
   };
 
