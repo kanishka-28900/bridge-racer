@@ -48,22 +48,132 @@
         </div>
       </div>
 
-      <!-- Start Screen Overlay -->
+      <!-- Start / Main Menu Overlay -->
       <div class="overlay" id="startScreen">
-        <div class="panel">
+        <div class="panel menu-panel">
+          <button class="sound-toggle" id="soundToggleBtn" type="button" aria-pressed="true" title="Toggle Sound">
+            <span class="sound-icon" id="soundIcon">🔊</span>
+            <span id="soundLabel">SOUND ON</span>
+          </button>
+
           <div class="badge">ARCADE 2D RACING</div>
           <h1 class="title">BRIDGE <span>RACER</span></h1>
-          <p class="subtitle">
-            Race across elevated steel bridges over sunlit waters. Dodge traffic, grab fuel boosts, and cross each span before time runs out!
-          </p>
+
+          <!-- Animated Racing Car Illustration -->
+          <div class="hero-car-stage" aria-hidden="true">
+            <div class="speed-line sl-1"></div>
+            <div class="speed-line sl-2"></div>
+            <div class="speed-line sl-3"></div>
+            <div class="speed-line sl-4"></div>
+
+            <div class="hero-car-wrap">
+              <div class="exhaust-flame"></div>
+              <svg class="hero-car-svg" viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <!-- Headlight beams -->
+                <polygon points="196,34 220,24 220,52" fill="url(#beamGrad)" opacity="0.7" />
+                <!-- Shadow -->
+                <ellipse cx="110" cy="82" rx="84" ry="8" fill="rgba(0,0,0,0.45)" />
+                <!-- Rear spoiler -->
+                <path d="M22 36L12 22H26L34 38Z" fill="#ffd166" />
+                <!-- Main car body -->
+                <path d="M24 62C24 48 36 38 56 36L88 22C102 16 128 16 146 24L174 36C192 39 204 48 204 60V66C204 70 200 74 195 74H32C27 74 24 70 24 66V62Z" fill="url(#bodyGrad)" />
+                <!-- Racing stripe -->
+                <path d="M88 22L146 24L162 36H70L88 22Z" fill="rgba(255,255,255,0.2)" />
+                <rect x="44" y="48" width="146" height="5" rx="2.5" fill="#ffd166" opacity="0.9" />
+                <!-- Windshield & cabin -->
+                <path d="M72 36L96 24C108 20 128 20 142 26L158 36H72Z" fill="#102038" />
+                <path d="M126 23L140 27L153 36H126V23Z" fill="#4cc9f0" opacity="0.75" />
+                <path d="M79 36L97 26H120V36H79Z" fill="#8ecae6" opacity="0.45" />
+                <!-- Taillight -->
+                <rect x="24" y="46" width="8" height="10" rx="2" fill="#ff2e63" />
+                <!-- Headlight -->
+                <rect x="192" y="46" width="12" height="8" rx="3" fill="#fff3b0" />
+                <!-- Wheels -->
+                <g class="wheel">
+                  <circle cx="66" cy="70" r="16" fill="#0d1117" stroke="#2d3748" stroke-width="3" />
+                  <circle cx="66" cy="70" r="8" fill="#2ec4b6" />
+                  <circle cx="66" cy="70" r="3" fill="#0d1117" />
+                </g>
+                <g class="wheel">
+                  <circle cx="164" cy="70" r="16" fill="#0d1117" stroke="#2d3748" stroke-width="3" />
+                  <circle cx="164" cy="70" r="8" fill="#2ec4b6" />
+                  <circle cx="164" cy="70" r="3" fill="#0d1117" />
+                </g>
+                <defs>
+                  <linearGradient id="bodyGrad" x1="24" y1="20" x2="204" y2="74" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#ff3d3d" />
+                    <stop offset="0.55" stop-color="#ff6b35" />
+                    <stop offset="1" stop-color="#ff9f1c" />
+                  </linearGradient>
+                  <linearGradient id="beamGrad" x1="196" y1="38" x2="220" y2="38" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#fff3b0" stop-opacity="0.9" />
+                    <stop offset="1" stop-color="#fff3b0" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <div class="hero-road"></div>
+          </div>
+
+          <div class="menu-actions">
+            <button class="primary-btn glow-btn menu-play-btn" id="startBtn" type="button">▶ PLAY</button>
+            <div class="menu-sub-buttons">
+              <button class="secondary-btn glow-teal-btn" id="levelSelectBtn" type="button">LEVEL SELECT</button>
+              <button class="secondary-btn glow-gold-btn" id="instructionsBtn" type="button">INSTRUCTIONS</button>
+            </div>
+          </div>
+
+          <div class="high-score-line">BEST SCORE: <span id="startBestScore">0</span></div>
+        </div>
+      </div>
+
+      <!-- Level Selection Overlay -->
+      <div class="overlay" id="levelSelectScreen" hidden>
+        <div class="panel menu-panel">
+          <div class="badge accent">CHOOSE YOUR SPAN</div>
+          <h2 class="overlay-title">LEVEL SELECT</h2>
+          <p class="subtitle">Pick a bridge to start racing immediately.</p>
+          <div class="level-cards">
+            <button class="level-card" data-level="0" type="button">
+              <span class="level-swatch swatch-sunset"></span>
+              <span class="level-card-num">LEVEL 1</span>
+              <span class="level-card-name">SUNSET SPAN</span>
+              <span class="level-card-meta">900m • Moderate</span>
+            </button>
+            <button class="level-card" data-level="1" type="button">
+              <span class="level-swatch swatch-emerald"></span>
+              <span class="level-card-num">LEVEL 2</span>
+              <span class="level-card-name">EMERALD ARCH</span>
+              <span class="level-card-meta">1200m • Fast</span>
+            </button>
+            <button class="level-card" data-level="2" type="button">
+              <span class="level-swatch swatch-coral"></span>
+              <span class="level-card-num">LEVEL 3</span>
+              <span class="level-card-name">CORAL HARBOR</span>
+              <span class="level-card-meta">1500m • Intense</span>
+            </button>
+          </div>
+          <button class="secondary-btn" id="levelBackBtn" type="button">← BACK TO MENU</button>
+        </div>
+      </div>
+
+      <!-- Instructions Overlay -->
+      <div class="overlay" id="instructionsScreen" hidden>
+        <div class="panel menu-panel">
+          <div class="badge">HOW TO PLAY</div>
+          <h2 class="overlay-title">INSTRUCTIONS</h2>
           <div class="controls-grid">
             <div class="control-item"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> Steer</div>
             <div class="control-item"><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</div>
             <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake</div>
             <div class="control-item"><kbd>P</kbd> / <kbd>Esc</kbd> Pause</div>
           </div>
-          <button class="primary-btn" id="startBtn" type="button">START RACE</button>
-          <div class="high-score-line">BEST SCORE: <span id="startBestScore">0</span></div>
+          <div class="tips-list">
+            <div class="tip-row"><span class="tip-dot dot-teal"></span>Grab <strong>Turbo Boosts</strong> for extra speed and 1.5× score!</div>
+            <div class="tip-row"><span class="tip-dot dot-gold"></span>Collect <strong>Golden Stars</strong> for +150 bonus points.</div>
+            <div class="tip-row"><span class="tip-dot dot-red"></span>Dodge traffic cars—you have <strong>3 lives</strong> per run.</div>
+          </div>
+          <button class="primary-btn glow-btn" id="instructionsBackBtn" type="button">← BACK TO MENU</button>
         </div>
       </div>
 

@@ -71,14 +71,15 @@
       this.rafId = requestAnimationFrame((ts) => this.loop(ts));
     },
 
-    startNewGame() {
+    startNewGame(levelIndex = 0) {
       const best = this.state.bestScore;
       this.state = this.createInitialState();
       this.state.bestScore = best;
       this.state.mode = "playing";
-      LevelManager.applyLevel(this.state, 0);
+      LevelManager.applyLevel(this.state, levelIndex);
       UIManager.showScreen("playing");
       UIManager.updateHUD(this.state);
+      SoundManager.playClick();
     },
 
     togglePause() {
@@ -579,6 +580,7 @@
             s.flashTimer = 0.5;
             s.player.speed = Math.max(s.player.minSpeed, s.player.speed * 0.65);
             GameInit.spawnBurst(p.x, p.y - 10, "#ff5e3a", 22);
+            SoundManager.playCrash();
 
             if (s.lives <= 0) {
               GameInit.saveBestScore(s);
@@ -600,9 +602,11 @@
             s.boostTimer = 3.2;
             s.score += 100;
             GameInit.spawnBurst(item.x, item.y, "#2ec4b6", 14);
+            SoundManager.playPickup(true);
           } else {
             s.score += 150;
             GameInit.spawnBurst(item.x, item.y, "#ffd166", 14);
+            SoundManager.playPickup(false);
           }
         }
       }
@@ -730,7 +734,66 @@
   };
 
   /* ==========================================================================
-     6. UI MANAGEMENT
+     6. SOUND MANAGER (Web Audio API)
+     Lightweight arcade sound effects with mute toggle persistence.
+     ========================================================================== */
+  const SoundManager = {
+    enabled: localStorage.getItem("bridge_racer_sound") !== "off",
+    ctx: null,
+
+    ensureContext() {
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume();
+      }
+    },
+
+    toggle() {
+      this.enabled = !this.enabled;
+      localStorage.setItem("bridge_racer_sound", this.enabled ? "on" : "off");
+      if (this.enabled) {
+        this.playClick();
+      }
+      return this.enabled;
+    },
+
+    tone(freq, duration, type = "triangle", gainVal = 0.08) {
+      if (!this.enabled) return;
+      this.ensureContext();
+      if (!this.ctx) return;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+      gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + duration);
+    },
+
+    playClick() {
+      this.tone(520, 0.07, "triangle", 0.08);
+    },
+
+    playPickup(isBoost) {
+      this.tone(isBoost ? 640 : 780, 0.12, "sine", 0.09);
+      setTimeout(() => this.tone(isBoost ? 920 : 1040, 0.12, "sine", 0.08), 55);
+    },
+
+    playCrash() {
+      this.tone(130, 0.22, "sawtooth", 0.12);
+    },
+  };
+
+  /* ==========================================================================
+     7. UI MANAGEMENT
      Screen transitions, HUD updates, and button event bindings.
      ========================================================================== */
   const UIManager = {
@@ -740,9 +803,15 @@
       this.els = {
         hud: document.getElementById("hud"),
         startScreen: document.getElementById("startScreen"),
+        levelSelectScreen: document.getElementById("levelSelectScreen"),
+        instructionsScreen: document.getElementById("instructionsScreen"),
         pauseScreen: document.getElementById("pauseScreen"),
         levelClearScreen: document.getElementById("levelClearScreen"),
         gameOverScreen: document.getElementById("gameOverScreen"),
+
+        soundToggleBtn: document.getElementById("soundToggleBtn"),
+        soundIcon: document.getElementById("soundIcon"),
+        soundLabel: document.getElementById("soundLabel"),
 
         hudScore: document.getElementById("hudScore"),
         hudLevel: document.getElementById("hudLevel"),
@@ -761,17 +830,57 @@
         finalLevel: document.getElementById("finalLevel"),
       };
 
-      document.getElementById("startBtn").addEventListener("click", () => GameInit.startNewGame());
+      this.syncSoundButton();
+
+      document.getElementById("startBtn").addEventListener("click", () => GameInit.startNewGame(0));
+      document.getElementById("levelSelectBtn").addEventListener("click", () => {
+        SoundManager.playClick();
+        this.showScreen("levelSelect");
+      });
+      document.getElementById("instructionsBtn").addEventListener("click", () => {
+        SoundManager.playClick();
+        this.showScreen("instructions");
+      });
+      document.getElementById("levelBackBtn").addEventListener("click", () => {
+        SoundManager.playClick();
+        this.showScreen("start");
+      });
+      document.getElementById("instructionsBackBtn").addEventListener("click", () => {
+        SoundManager.playClick();
+        this.showScreen("start");
+      });
+      this.els.soundToggleBtn.addEventListener("click", () => {
+        SoundManager.toggle();
+        this.syncSoundButton();
+      });
+
+      document.querySelectorAll(".level-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const idx = Number(card.getAttribute("data-level") || 0);
+          GameInit.startNewGame(idx);
+        });
+      });
+
       document.getElementById("pauseBtn").addEventListener("click", () => GameInit.togglePause());
       document.getElementById("resumeBtn").addEventListener("click", () => GameInit.togglePause());
-      document.getElementById("restartFromPauseBtn").addEventListener("click", () => GameInit.startNewGame());
+      document.getElementById("restartFromPauseBtn").addEventListener("click", () => GameInit.startNewGame(GameInit.state.levelIndex));
       document.getElementById("nextLevelBtn").addEventListener("click", () => GameInit.advanceLevel());
-      document.getElementById("retryBtn").addEventListener("click", () => GameInit.startNewGame());
+      document.getElementById("retryBtn").addEventListener("click", () => GameInit.startNewGame(GameInit.state.levelIndex));
+    },
+
+    syncSoundButton() {
+      const on = SoundManager.enabled;
+      this.els.soundToggleBtn.classList.toggle("muted", !on);
+      this.els.soundToggleBtn.setAttribute("aria-pressed", String(on));
+      this.els.soundIcon.textContent = on ? "🔊" : "🔇";
+      this.els.soundLabel.textContent = on ? "SOUND ON" : "SOUND OFF";
     },
 
     showScreen(name) {
-      this.els.hud.hidden = name === "start";
+      this.els.hud.hidden = name !== "playing" && name !== "paused";
       this.els.startScreen.hidden = name !== "start";
+      this.els.levelSelectScreen.hidden = name !== "levelSelect";
+      this.els.instructionsScreen.hidden = name !== "instructions";
       this.els.pauseScreen.hidden = name !== "paused";
       this.els.levelClearScreen.hidden = name !== "levelClear";
       this.els.gameOverScreen.hidden = name !== "gameOver";
