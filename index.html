@@ -16,11 +16,15 @@
       <div class="hud" id="hud" hidden>
         <div class="hud-group">
           <div class="hud-card">
-            <span class="hud-label">SCORE</span>
+            <span class="hud-label">🏆 SCORE</span>
             <span class="hud-value" id="hudScore">0</span>
           </div>
           <div class="hud-card">
-            <span class="hud-label">LEVEL</span>
+            <span class="hud-label">⏱ TIME</span>
+            <span class="hud-value" id="hudTime">00:00</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">🏁 LVL</span>
             <span class="hud-value" id="hudLevel">1</span>
           </div>
         </div>
@@ -28,7 +32,7 @@
         <div class="hud-progress">
           <div class="hud-progress-header">
             <span class="hud-label" id="hudLevelName">SUNSET SPAN</span>
-            <span class="hud-label" id="hudDistance">0 / 1000m</span>
+            <span class="hud-label" id="hudDistance">0 / 900m</span>
           </div>
           <div class="progress-track">
             <div class="progress-fill" id="progressFill"></div>
@@ -36,12 +40,16 @@
         </div>
 
         <div class="hud-group">
+          <div class="hud-card bridge-status-card unavailable" id="hudBridgeCard">
+            <span class="hud-label">🌉 BRIDGE</span>
+            <span class="hud-value bridge-status-val" id="hudBridgeStatus">WAIT</span>
+          </div>
           <div class="hud-card speed-card">
-            <span class="hud-label">SPEED</span>
+            <span class="hud-label">⚡ SPEED</span>
             <span class="hud-value"><span id="hudSpeed">0</span><small> km/h</small></span>
           </div>
           <div class="hud-card">
-            <span class="hud-label">LIVES</span>
+            <span class="hud-label">♥ LIVES</span>
             <span class="hud-value lives-value" id="hudLives">♥♥♥</span>
           </div>
           <button class="icon-btn" id="pauseBtn" type="button" title="Pause (P)">❚❚</button>

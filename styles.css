@@ -94,7 +94,45 @@ body {
 }
 
 .speed-card {
-  min-width: 102px;
+  min-width: 96px;
+}
+
+.bridge-status-card {
+  min-width: 82px;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bridge-status-card.unavailable {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.bridge-status-card.ready {
+  border-color: var(--accent-gold);
+  background: rgba(255, 209, 102, 0.2);
+  box-shadow: 0 0 14px rgba(255, 209, 102, 0.45);
+}
+
+.bridge-status-card.active {
+  border-color: var(--accent-teal);
+  background: rgba(46, 196, 182, 0.22);
+  box-shadow: 0 0 14px rgba(46, 196, 182, 0.45);
+}
+
+.bridge-status-val {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.bridge-status-card.ready .bridge-status-val {
+  color: var(--accent-gold);
+}
+
+.bridge-status-card.active .bridge-status-val {
+  color: var(--accent-teal);
+}
+
+.bridge-status-card.unavailable .bridge-status-val {
+  color: var(--text-muted);
 }
 
 .hud-label {

@@ -1395,9 +1395,12 @@
         soundLabel: document.getElementById("soundLabel"),
 
         hudScore: document.getElementById("hudScore"),
+        hudTime: document.getElementById("hudTime"),
         hudLevel: document.getElementById("hudLevel"),
         hudLevelName: document.getElementById("hudLevelName"),
         hudDistance: document.getElementById("hudDistance"),
+        hudBridgeCard: document.getElementById("hudBridgeCard"),
+        hudBridgeStatus: document.getElementById("hudBridgeStatus"),
         hudSpeed: document.getElementById("hudSpeed"),
         hudLives: document.getElementById("hudLives"),
         progressFill: document.getElementById("progressFill"),
@@ -1484,6 +1487,12 @@
       const displaySpeed = Math.round((s.player.speed + (s.boostTimer > 0 ? 150 : 0)) * 0.34);
 
       this.els.hudScore.textContent = s.score.toLocaleString();
+      if (this.els.hudTime) {
+        const totalSec = Math.floor(s.elapsed);
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+        const secs = String(totalSec % 60).padStart(2, "0");
+        this.els.hudTime.textContent = `${mins}:${secs}`;
+      }
       this.els.hudLevel.textContent = String(s.levelIndex + 1);
       this.els.hudLevelName.textContent = level.name;
       this.els.hudDistance.textContent = `${Math.floor(s.distance)} / ${level.targetDistance}m`;
@@ -1492,13 +1501,28 @@
       this.els.progressFill.style.width = `${pct}%`;
       this.els.startBestScore.textContent = s.bestScore.toLocaleString();
 
-      // Sync on-screen bridge trigger action button status
-      if (this.els.bridgeActionBtn && this.els.bridgeActionLabel) {
-        const p = s.player;
-        const activeGap = s.gaps.find((g) => g.activated && g.y < p.y + 80);
-        const readyGap = s.gaps.find(
-          (g) => !g.activated && g.y + g.height < p.y + 50 && g.y + g.height > p.y - 400
-        );
+      // Sync HUD bridge activation indicator card & on-screen action button
+      const p = s.player;
+      const activeGap = s.gaps.find((g) => g.activated && g.y < p.y + 80);
+      const readyGap = s.gaps.find(
+        (g) => !g.activated && g.y + g.height < p.y + 50 && g.y + g.height > p.y - 400
+      );
+
+      if (this.els.hudBridgeCard && this.els.hudBridgeStatus) {
+        this.els.hudBridgeCard.classList.remove("ready", "active", "unavailable");
+        if (readyGap) {
+          this.els.hudBridgeCard.classList.add("ready");
+          this.els.hudBridgeStatus.textContent = "READY!";
+        } else if (activeGap) {
+          this.els.hudBridgeCard.classList.add("active");
+          const remainSec = Math.max(0, (p.y - activeGap.y) / Math.max(120, p.speed));
+          this.els.hudBridgeStatus.textContent =
+            activeGap.bridgeProgress < 1 ? "EXTEND" : `${remainSec.toFixed(1)}s`;
+        } else {
+          this.els.hudBridgeCard.classList.add("unavailable");
+          this.els.hudBridgeStatus.textContent = "WAIT";
+        }
+      }
 
         this.els.bridgeActionBtn.classList.remove("ready", "active");
         if (readyGap) {
