@@ -1292,6 +1292,8 @@
     init() {
       this.els = {
         hud: document.getElementById("hud"),
+        bridgeActionBtn: document.getElementById("bridgeActionBtn"),
+        bridgeActionLabel: document.getElementById("bridgeActionLabel"),
         startScreen: document.getElementById("startScreen"),
         levelSelectScreen: document.getElementById("levelSelectScreen"),
         instructionsScreen: document.getElementById("instructionsScreen"),
@@ -1352,6 +1354,16 @@
       });
 
       document.getElementById("pauseBtn").addEventListener("click", () => GameInit.togglePause());
+      this.els.bridgeActionBtn.addEventListener("click", () => {
+        if (GameInit.state.mode !== "playing") return;
+        const p = GameInit.state.player;
+        const nearbyGap = GameInit.state.gaps.find(
+          (g) => !g.activated && g.y + g.height < p.y + 50 && g.y + g.height > p.y - 400
+        );
+        if (nearbyGap) {
+          GameInit.activateGapBridge(nearbyGap);
+        }
+      });
       document.getElementById("resumeBtn").addEventListener("click", () => GameInit.togglePause());
       document.getElementById("restartFromPauseBtn").addEventListener("click", () => GameInit.startNewGame(GameInit.state.levelIndex));
       document.getElementById("nextLevelBtn").addEventListener("click", () => GameInit.advanceLevel());
@@ -1368,6 +1380,7 @@
 
     showScreen(name) {
       this.els.hud.hidden = name !== "playing" && name !== "paused";
+      this.els.bridgeActionBtn.hidden = name !== "playing";
       this.els.startScreen.hidden = name !== "start";
       this.els.levelSelectScreen.hidden = name !== "levelSelect";
       this.els.instructionsScreen.hidden = name !== "instructions";
@@ -1389,6 +1402,27 @@
       this.els.hudLives.textContent = "♥".repeat(Math.max(0, s.lives)) || "—";
       this.els.progressFill.style.width = `${pct}%`;
       this.els.startBestScore.textContent = s.bestScore.toLocaleString();
+
+      // Sync on-screen bridge trigger action button status
+      if (this.els.bridgeActionBtn && this.els.bridgeActionLabel) {
+        const p = s.player;
+        const activeGap = s.gaps.find((g) => g.activated && g.y < p.y + 80);
+        const readyGap = s.gaps.find(
+          (g) => !g.activated && g.y + g.height < p.y + 50 && g.y + g.height > p.y - 400
+        );
+
+        this.els.bridgeActionBtn.classList.remove("ready", "active");
+        if (readyGap) {
+          this.els.bridgeActionBtn.classList.add("ready");
+          this.els.bridgeActionLabel.textContent = "ACTIVATE BRIDGE!";
+        } else if (activeGap) {
+          this.els.bridgeActionBtn.classList.add("active");
+          this.els.bridgeActionLabel.textContent =
+            activeGap.bridgeProgress < 1 ? "DEPLOYING..." : "BRIDGE ACTIVE ✓";
+        } else {
+          this.els.bridgeActionLabel.textContent = "BRIDGE";
+        }
+      }
     },
 
     showLevelClear(s) {

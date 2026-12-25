@@ -366,6 +366,71 @@ kbd {
   color: var(--accent-gold);
 }
 
+/* On-Screen Bridge Action Button */
+.bridge-action-btn {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  background: rgba(11, 20, 34, 0.82);
+  color: #dce6f5;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.bridge-action-btn[hidden] {
+  display: none;
+}
+
+.bridge-action-btn .action-key {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.bridge-action-btn.ready {
+  border-color: var(--accent-gold);
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.92), rgba(255, 112, 67, 0.92));
+  color: #101b2e;
+  box-shadow: 0 0 24px rgba(255, 209, 102, 0.65);
+  animation: bridgeBtnPulse 0.75s ease-in-out infinite alternate;
+}
+
+.bridge-action-btn.ready .action-key {
+  background: #101b2e;
+  color: var(--accent-gold);
+}
+
+.bridge-action-btn.active {
+  border-color: var(--accent-teal);
+  background: rgba(46, 196, 182, 0.88);
+  color: #062824;
+  box-shadow: 0 0 20px rgba(46, 196, 182, 0.55);
+}
+
+.bridge-action-btn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+@keyframes bridgeBtnPulse {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.06); }
+}
+
 /* Main Menu Enhancements */
 .menu-panel {
   position: relative;
