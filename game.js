@@ -54,6 +54,8 @@
         },
         enemies: [],
         pickups: [],
+        obstacles: [],
+        obstacleTimer: 3.0,
         gaps: [],
         gapTimer: 4.5,
         particles: [],
@@ -218,6 +220,18 @@
         }
       }
 
+      // Update road barrier obstacles (Level 2+)
+      for (let i = s.obstacles.length - 1; i >= 0; i--) {
+        const o = s.obstacles[i];
+        o.y += activeSpeed * 0.92 * dt;
+        if (o.moving) {
+          o.x = o.baseX + Math.sin(s.elapsed * o.moveSpeed + o.phase) * o.moveAmp;
+        }
+        if (o.y > this.HEIGHT + 90) {
+          s.obstacles.splice(i, 1);
+        }
+      }
+
       for (let i = s.particles.length - 1; i >= 0; i--) {
         const pt = s.particles[i];
         pt.x += pt.vx * dt;
@@ -233,9 +247,20 @@
         const g = s.gaps[i];
         g.y += activeSpeed * dt;
 
+        // Shifting trigger pad on Level 2+ for extra timing challenge
+        if (g.shifting && !g.activated) {
+          g.shiftPhase = (g.shiftPhase || 0) + dt * 2.2;
+          g.triggerOffsetX = Math.sin(g.shiftPhase) * 75;
+        } else {
+          g.triggerOffsetX = 0;
+        }
+
         // Auto-activate when driving over the glowing trigger pad
         if (!g.activated && !g.triggeredOnce) {
-          const tx = LevelManager.laneCenter(g.triggerLane);
+          const tx = Math.max(
+            GameInit.ROAD_LEFT + 44,
+            Math.min(GameInit.ROAD_RIGHT - 44, LevelManager.laneCenter(g.triggerLane) + (g.triggerOffsetX || 0))
+          );
           const ty = g.y + g.height + 92;
           const p = s.player;
           if (Math.abs(p.x - tx) < 42 && Math.abs(p.y - ty) < 42) {
@@ -335,6 +360,7 @@
       this.drawBridgeRoad(ctx, s, level, H);
       this.drawFinishLine(ctx, s, level);
       this.drawGaps(ctx, s, level);
+      this.drawObstacles(ctx, s);
       this.drawPickups(ctx, s);
       this.drawEnemies(ctx, s);
       this.drawPlayer(ctx, s);
@@ -888,8 +914,11 @@
           ctx.fillRect(sx, g.y + g.height, Math.min(stripeW, GameInit.ROAD_RIGHT - sx), 8);
         }
 
-        // Trigger pad placed ahead of the gap
-        const tx = LevelManager.laneCenter(g.triggerLane);
+        // Trigger pad placed ahead of the gap (shifts horizontally on Level 2+)
+        const tx = Math.max(
+          GameInit.ROAD_LEFT + 44,
+          Math.min(GameInit.ROAD_RIGHT - 44, LevelManager.laneCenter(g.triggerLane) + (g.triggerOffsetX || 0))
+        );
         const ty = g.y + g.height + 92;
         const pulse = 0.7 + Math.sin(s.elapsed * 8) * 0.3;
 
@@ -942,6 +971,40 @@
             ctx.fillRect(leadX, g.y + 2, 6, g.height - 4);
           }
         }
+      }
+    },
+
+    drawObstacles(ctx, s) {
+      for (const o of s.obstacles) {
+        ctx.save();
+        ctx.translate(o.x, o.y);
+
+        // Shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.fillRect(-o.width / 2 + 4, -o.height / 2 + 5, o.width, o.height);
+
+        // Concrete barrier body
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.roundRect(-o.width / 2, -o.height / 2, o.width, o.height, 6);
+        ctx.fill();
+
+        // Orange/black hazard stripes
+        ctx.fillStyle = o.moving ? "#ff5e3a" : "#f59e0b";
+        for (let sx = -o.width / 2 + 6; sx < o.width / 2 - 4; sx += 18) {
+          ctx.fillRect(sx, -o.height / 2 + 4, 10, o.height - 8);
+        }
+
+        // Moving indicator LEDs
+        if (o.moving) {
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.arc(-o.width / 2 + 8, 0, 3, 0, Math.PI * 2);
+          ctx.arc(o.width / 2 - 8, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
       }
     },
 
@@ -1231,6 +1294,31 @@
         }
       }
 
+      // Road barrier obstacle collisions (Level 2+)
+      if (s.invulnTimer <= 0 && !s.falling) {
+        for (let i = s.obstacles.length - 1; i >= 0; i--) {
+          const o = s.obstacles[i];
+          if (this.rectsOverlap(p, o)) {
+            s.obstacles.splice(i, 1);
+            s.lives -= 1;
+            s.invulnTimer = 1.6;
+            s.shakeTimer = 0.35;
+            s.flashTimer = 0.5;
+            s.player.speed = Math.max(s.player.minSpeed, s.player.speed * 0.65);
+            GameInit.spawnBurst(o.x, o.y, "#f59e0b", 18);
+            SoundManager.playCrash();
+
+            if (s.lives <= 0) {
+              GameInit.saveBestScore(s);
+              s.mode = "gameOver";
+              UIManager.showGameOver(s);
+              return;
+            }
+            break;
+          }
+        }
+      }
+
       // Pickup collisions
       for (let i = s.pickups.length - 1; i >= 0; i--) {
         const item = s.pickups[i];
@@ -1322,8 +1410,10 @@
       s.distance = 0;
       s.enemies = [];
       s.pickups = [];
+      s.obstacles = [];
+      s.obstacleTimer = index === 0 ? 999 : 2.6;
       s.gaps = [];
-      s.gapTimer = 4.2;
+      s.gapTimer = index === 0 ? 4.2 : 3.4;
       s.particles = [];
       s.spawnTimer = 0.6;
       s.pickupTimer = 2.0;
@@ -1371,6 +1461,28 @@
         s.pickupTimer = 3.2 + Math.random() * 2.4;
       }
 
+      // Periodically spawn road barrier obstacles on Level 2+
+      if (s.levelIndex >= 1) {
+        s.obstacleTimer -= dt;
+        if (s.obstacleTimer <= 0) {
+          const lane = Math.floor(Math.random() * GameInit.LANE_COUNT);
+          const x = this.laneCenter(lane);
+          const isMoving = Math.random() < 0.45;
+          s.obstacles.push({
+            x,
+            baseX: x,
+            y: -60,
+            width: isMoving ? 74 : 64,
+            height: 24,
+            moving: isMoving,
+            moveSpeed: 2.0 + s.levelIndex * 0.4,
+            moveAmp: 46,
+            phase: Math.random() * Math.PI * 2,
+          });
+          s.obstacleTimer = Math.max(2.2, 4.2 - s.levelIndex * 0.8) + Math.random() * 1.4;
+        }
+      }
+
       // Periodically spawn open-water track gaps with bridge triggers
       s.gapTimer -= dt;
       if (s.gapTimer <= 0 && s.gaps.length === 0) {
@@ -1380,12 +1492,15 @@
           height: 118,
           triggerLane,
           fromLeft: triggerLane < GameInit.LANE_COUNT / 2,
+          shifting: s.levelIndex >= 1,
+          shiftPhase: Math.random() * Math.PI * 2,
+          triggerOffsetX: 0,
           activated: false,
           triggeredOnce: false,
           bonusAwarded: false,
           bridgeProgress: 0,
         });
-        s.gapTimer = Math.max(5.5, 8.2 - s.levelIndex * 1.1);
+        s.gapTimer = Math.max(4.6, 8.2 - s.levelIndex * 1.5);
       }
     },
   };
