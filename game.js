@@ -245,37 +245,133 @@
     },
 
     drawEnvironment(ctx, s, level, W, H) {
-      // Water gradient backdrop on both sides of the bridge
+      // 1. Deep animated water gradient
       const waterGrad = ctx.createLinearGradient(0, 0, 0, H);
       waterGrad.addColorStop(0, level.theme.waterTop);
       waterGrad.addColorStop(1, level.theme.waterBottom);
       ctx.fillStyle = waterGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Sparkling animated water ripples
+      // Subtle water depth bands under the bridge
+      ctx.fillStyle = "rgba(0, 18, 36, 0.16)";
+      ctx.fillRect(110, 0, 680, H);
+
+      // 2. Sparkling animated water ripples & caustics
       ctx.strokeStyle = level.theme.ripple;
       ctx.lineWidth = 2;
-      for (let i = 0; i < 16; i++) {
-        const ry = ((i * 52 + s.roadOffset * 0.55) % (H + 60)) - 30;
-        const leftX = 24 + (i % 3) * 42 + Math.sin(s.elapsed * 1.4 + i) * 10;
-        const rightX = GameInit.ROAD_RIGHT + 36 + (i % 3) * 44 + Math.cos(s.elapsed * 1.3 + i) * 10;
+      for (let i = 0; i < 18; i++) {
+        const ry = ((i * 48 + s.roadOffset * 0.55) % (H + 60)) - 30;
+        const leftX = 76 + (i % 3) * 32 + Math.sin(s.elapsed * 1.4 + i) * 9;
+        const rightX = GameInit.ROAD_RIGHT + 42 + (i % 3) * 36 + Math.cos(s.elapsed * 1.3 + i) * 9;
 
         ctx.beginPath();
         ctx.moveTo(leftX, ry);
-        ctx.lineTo(leftX + 38, ry);
+        ctx.lineTo(leftX + 34, ry);
         ctx.moveTo(rightX, ry + 18);
-        ctx.lineTo(rightX + 38, ry + 18);
+        ctx.lineTo(rightX + 34, ry + 18);
         ctx.stroke();
       }
 
-      // Colorful side embankments / islands peeking along outer edges
-      ctx.fillStyle = level.theme.shore;
-      ctx.fillRect(0, 0, 26, H);
-      ctx.fillRect(W - 26, 0, 26, H);
+      // Floating channel buoys in the water
+      for (let i = 0; i < 4; i++) {
+        const by = ((i * 190 + s.roadOffset * 0.9) % (H + 100)) - 50;
+        const bxLeft = 142 + (i % 2) * 18;
+        const bxRight = GameInit.ROAD_RIGHT + 72 - (i % 2) * 16;
+        [bxLeft, bxRight].forEach((bx) => {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+          ctx.beginPath();
+          ctx.arc(bx, by, 10 + Math.sin(s.elapsed * 3 + i) * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = i % 2 === 0 ? "#ff5e3a" : "#ffd166";
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
 
-      // Bridge shadow cast onto water
-      ctx.fillStyle = "rgba(5, 12, 24, 0.34)";
-      ctx.fillRect(GameInit.ROAD_LEFT - 12, 0, GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT + 44, H);
+      // 3. Surrounding terrain banks (left & right shorelines)
+      // Shoreline foam
+      ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.fillRect(0, 0, 74, H);
+      ctx.fillRect(W - 74, 0, 74, H);
+
+      // Sandy beach / rock shelf
+      ctx.fillStyle = level.theme.shore;
+      ctx.fillRect(0, 0, 64, H);
+      ctx.fillRect(W - 64, 0, 64, H);
+
+      // Lush grassy embankment terrain
+      ctx.fillStyle = "#1b4332";
+      ctx.fillRect(0, 0, 46, H);
+      ctx.fillRect(W - 46, 0, 46, H);
+      ctx.fillStyle = "#2d6a4f";
+      ctx.fillRect(0, 0, 34, H);
+      ctx.fillRect(W - 34, 0, 34, H);
+
+      // 4. Decorative scenery (trees, palms, rocks scrolling past)
+      for (let i = 0; i < 8; i++) {
+        const sy = ((i * 105 + s.roadOffset * 1.45) % (H + 120)) - 60;
+        const sway = Math.sin(s.elapsed * 2 + i) * 2;
+        this.drawSceneryCluster(ctx, 22 + (i % 2) * 14 + sway, sy, i % 3 === 0);
+        this.drawSceneryCluster(ctx, W - 24 - (i % 2) * 14 - sway, sy + 42, i % 2 === 0);
+      }
+
+      // 5. Bridge drop shadow cast deep onto the water for vertical depth
+      ctx.fillStyle = "rgba(3, 10, 22, 0.42)";
+      ctx.fillRect(GameInit.ROAD_LEFT - 14, 0, GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT + 52, H);
+
+      // 6. Side platform piers with gaps along the bridge outer walls
+      const segPeriod = 180;
+      const offset = (s.roadOffset * 1.6) % segPeriod;
+      for (let y = -segPeriod; y < H + segPeriod; y += segPeriod) {
+        const py = y + offset;
+        // Left & right raised concrete/steel maintenance platforms
+        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+        ctx.fillRect(GameInit.ROAD_LEFT - 56, py + 8, 36, 108);
+        ctx.fillRect(GameInit.ROAD_RIGHT + 26, py + 8, 36, 108);
+
+        ctx.fillStyle = "#415a77";
+        ctx.fillRect(GameInit.ROAD_LEFT - 60, py, 36, 108);
+        ctx.fillRect(GameInit.ROAD_RIGHT + 24, py, 36, 108);
+
+        // Platform safety stripe trim (leaving visible water gaps between platforms)
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(GameInit.ROAD_LEFT - 60, py, 5, 108);
+        ctx.fillRect(GameInit.ROAD_RIGHT + 55, py, 5, 108);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.fillRect(GameInit.ROAD_LEFT - 50, py + 12, 18, 84);
+        ctx.fillRect(GameInit.ROAD_RIGHT + 32, py + 12, 18, 84);
+      }
+    },
+
+    drawSceneryCluster(ctx, x, y, isRock) {
+      if (isRock) {
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.beginPath();
+        ctx.ellipse(x + 3, y + 4, 13, 10, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#8d99ae";
+        ctx.beginPath();
+        ctx.ellipse(x, y, 12, 9, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#edf2f4";
+        ctx.beginPath();
+        ctx.ellipse(x - 3, y - 2, 5, 3, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.beginPath();
+        ctx.arc(x + 4, y + 5, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#40916c";
+        ctx.beginPath();
+        ctx.arc(x, y, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#52b788";
+        ctx.beginPath();
+        ctx.arc(x - 4, y - 4, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
     },
 
     drawBridgeRoad(ctx, s, level, H) {
@@ -283,21 +379,44 @@
       const roadW = GameInit.ROAD_RIGHT - GameInit.ROAD_LEFT;
       const laneW = roadW / GameInit.LANE_COUNT;
 
-      // Steel bridge deck outer trim
+      // Steel bridge deck outer trim / girder frame
       ctx.fillStyle = level.theme.girder;
       ctx.fillRect(roadX - 24, 0, 24, H);
       ctx.fillRect(GameInit.ROAD_RIGHT, 0, 24, H);
 
       // Dark asphalt road surface
-      ctx.fillStyle = "#1f2430";
+      ctx.fillStyle = "#1d222e";
       ctx.fillRect(roadX, 0, roadW, H);
 
-      // Subtle asphalt texture strips
+      // Subtle alternating lane shading for depth and clarity
       ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
       for (let i = 0; i < GameInit.LANE_COUNT; i++) {
         if (i % 2 === 0) {
           ctx.fillRect(roadX + i * laneW, 0, laneW, H);
         }
+      }
+
+      // Expansion joint seams & small gap shadow lines across the bridge deck
+      const jointStep = 240;
+      for (let y = -jointStep; y < H + jointStep; y += jointStep) {
+        const jy = y + ((s.roadOffset * 2) % jointStep);
+        ctx.fillStyle = "#0e1118";
+        ctx.fillRect(roadX, jy, roadW, 6);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.09)";
+        ctx.fillRect(roadX, jy + 6, roadW, 2);
+      }
+
+      // Subtle forward chevron markings on center lanes
+      ctx.strokeStyle = "rgba(255, 209, 102, 0.12)";
+      ctx.lineWidth = 4;
+      for (let y = -200; y < H + 200; y += 220) {
+        const cy = y + ((s.roadOffset * 1.8) % 220);
+        const midX = roadX + roadW / 2;
+        ctx.beginPath();
+        ctx.moveTo(midX - 26, cy + 16);
+        ctx.lineTo(midX, cy);
+        ctx.lineTo(midX + 26, cy + 16);
+        ctx.stroke();
       }
 
       // Crisp yellow shoulder lines
@@ -314,7 +433,7 @@
         }
       }
 
-      // Red & white racing rumble curbs / guardrails
+      // Red & white racing rumble curbs / concrete barriers
       const stripeH = 30;
       for (let y = -120; y < H + 120; y += stripeH) {
         const isAccent = Math.floor((y + 120) / stripeH) % 2 === 0;
@@ -323,7 +442,12 @@
         ctx.fillRect(GameInit.ROAD_RIGHT, y + (s.roadOffset % (stripeH * 2)), 10, stripeH);
       }
 
-      // Overhead bridge truss pillars passing by
+      // Inner metallic guardrail line
+      ctx.fillStyle = "rgba(220, 232, 245, 0.5)";
+      ctx.fillRect(roadX - 13, 0, 3, H);
+      ctx.fillRect(GameInit.ROAD_RIGHT + 10, 0, 3, H);
+
+      // Overhead bridge truss pillars & warm lamps passing by
       for (let y = -160; y < H + 160; y += 240) {
         const py = y + ((s.roadOffset * 2) % 240);
         ctx.fillStyle = level.theme.pillar;
