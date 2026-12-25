@@ -57,6 +57,11 @@
         gaps: [],
         gapTimer: 4.5,
         particles: [],
+        tutorial: {
+          accelerated: false,
+          bridgeActivated: false,
+          gapCrossed: false,
+        },
       };
     },
 
@@ -247,6 +252,9 @@
         if (g.activated && g.bridgeProgress >= 0.72 && !g.bonusAwarded && s.player.y < g.y + g.height * 0.5) {
           g.bonusAwarded = true;
           s.score += 120;
+          if (s.levelIndex === 0 && s.tutorial) {
+            s.tutorial.gapCrossed = true;
+          }
           this.spawnBurst(s.player.x, s.player.y, "#2ec4b6", 12);
         }
 
@@ -260,6 +268,9 @@
       if (!g || g.activated) return;
       g.activated = true;
       g.triggeredOnce = true;
+      if (this.state.levelIndex === 0 && this.state.tutorial) {
+        this.state.tutorial.bridgeActivated = true;
+      }
       this.state.shakeTimer = Math.max(this.state.shakeTimer, 0.18);
       SoundManager.playBridgeExtend();
       this.spawnBurst(LevelManager.laneCenter(g.triggerLane), g.y + g.height * 0.5, "#2ec4b6", 16);
@@ -802,34 +813,44 @@
     },
 
     drawTutorialHint(ctx, s, W) {
-      if (s.mode !== "playing" || s.levelIndex !== 0 || s.falling) return;
+      if (s.mode !== "playing" || s.levelIndex !== 0 || s.falling || !s.tutorial) return;
 
+      const t = s.tutorial;
       let hint = "";
+      let isAccent = false;
+
       const readyGap = s.gaps.find(
         (g) => !g.activated && g.y + g.height < s.player.y + 50 && g.y + g.height > s.player.y - 420
       );
+      const activeGap = s.gaps.find(
+        (g) => g.activated && !g.bonusAwarded && g.y + g.height < s.player.y + 80
+      );
 
-      if (readyGap) {
-        hint = "GAP AHEAD! PRESS SPACE OR DRIVE ON THE GLOWING PAD";
-      } else if (s.distance < 190) {
-        hint = "HOLD W / ↑ TO ACCELERATE  •  S / ↓ TO BRAKE  •  A / D TO STEER";
+      if (!t.accelerated) {
+        hint = "Press W / ↑ (or RIGHT) to accelerate";
+      } else if (!t.bridgeActivated && readyGap) {
+        hint = "Press SPACE to activate the bridge";
+        isAccent = true;
+      } else if (t.bridgeActivated && !t.gapCrossed && activeGap) {
+        hint = "Cross the gap before the bridge disappears";
+        isAccent = true;
       }
 
       if (!hint) return;
       ctx.save();
-      ctx.fillStyle = "rgba(11, 20, 34, 0.84)";
-      ctx.strokeStyle = readyGap ? "#ffd166" : "rgba(255, 255, 255, 0.25)";
+      ctx.fillStyle = "rgba(11, 20, 34, 0.86)";
+      ctx.strokeStyle = isAccent ? "#ffd166" : "#2ec4b6";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(W / 2 - 235, 86, 470, 34, 999);
+      ctx.roundRect(W / 2 - 220, 86, 440, 36, 999);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = readyGap ? "#ffd166" : "#f5f7fa";
-      ctx.font = "800 12px sans-serif";
+      ctx.fillStyle = isAccent ? "#ffd166" : "#f5f7fa";
+      ctx.font = "800 13px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(hint, W / 2, 103);
+      ctx.fillText(hint, W / 2, 104);
       ctx.restore();
     },
 
@@ -1066,6 +1087,9 @@
       const brake = this.keys["arrowdown"] || this.keys["s"];
 
       // Longitudinal physics: acceleration, braking, and natural rolling friction
+      if (s.levelIndex === 0 && s.tutorial && !s.tutorial.accelerated && (accel || moveRight || moveLeft)) {
+        s.tutorial.accelerated = true;
+      }
       const levelMaxSpeed = Math.min(p.maxSpeed, level.baseSpeed + 220);
       if (accel) {
         p.speed = Math.min(levelMaxSpeed, p.speed + cfg.accelRate * dt);
