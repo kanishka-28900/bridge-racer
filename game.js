@@ -61,6 +61,7 @@
         gaps: [],
         gapTimer: 4.5,
         particles: [],
+        popups: [],
         tutorial: {
           accelerated: false,
           bridgeActivated: false,
@@ -294,6 +295,7 @@
           if (s.levelIndex === 0 && s.tutorial) {
             s.tutorial.gapCrossed = true;
           }
+          this.spawnPopup(s.player.x, s.player.y - 44, "+120 GAP!", "#2ec4b6");
           this.spawnBurst(s.player.x, s.player.y, "#2ec4b6", 12);
         }
 
@@ -301,12 +303,35 @@
           s.gaps.splice(i, 1);
         }
       }
+
+      // Update floating score popups
+      for (let i = s.popups.length - 1; i >= 0; i--) {
+        const pop = s.popups[i];
+        pop.y -= 48 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) {
+          s.popups.splice(i, 1);
+        }
+      }
+    },
+
+    spawnPopup(x, y, text, color = "#ffd166") {
+      this.state.popups.push({
+        x,
+        y,
+        text,
+        color,
+        life: 0.95,
+        maxLife: 0.95,
+      });
     },
 
     activateGapBridge(g) {
       if (!g || g.activated) return;
       g.activated = true;
       g.triggeredOnce = true;
+      this.state.score += 75;
+      this.spawnPopup(this.state.player.x, this.state.player.y - 52, "+75 BRIDGE!", "#ffd166");
       if (this.state.levelIndex === 0 && this.state.tutorial) {
         this.state.tutorial.bridgeActivated = true;
       }
@@ -379,6 +404,7 @@
       this.drawEnemies(ctx, s);
       this.drawPlayer(ctx, s);
       this.drawParticles(ctx, s);
+      this.drawPopups(ctx, s);
       this.drawSpeedLines(ctx, s, W, H);
       this.drawTutorialHint(ctx, s, W);
 
@@ -1083,6 +1109,22 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    },
+
+    drawPopups(ctx, s) {
+      for (const pop of s.popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = "900 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.lineWidth = 4;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
     },
 
     drawSpeedLines(ctx, s, W, H) {
