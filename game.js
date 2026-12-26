@@ -102,6 +102,8 @@
     togglePause() {
       if (this.state.mode === "playing") {
         this.state.mode = "paused";
+        SoundManager.stopEngine();
+        SoundManager.stopMusic();
         UIManager.showScreen("paused");
       } else if (this.state.mode === "paused") {
         this.state.mode = "playing";
@@ -1480,14 +1482,25 @@
       s.gaps = [];
       s.gapTimer = index === 0 ? 4.2 : 3.4;
       s.particles = [];
+      s.popups = [];
       s.spawnTimer = 0.6;
       s.pickupTimer = 2.0;
       s.boostTimer = 0;
+      s.invulnTimer = 0;
+      s.shakeTimer = 0;
+      s.flashTimer = 0;
+      s.camX = 0;
+      s.falling = false;
+      s.fallTimer = 0;
+      s.fallSpin = 0;
+      s.loseReason = "";
       const level = this.getCurrentLevel(s);
       s.timeLimit = level.timeLimit || 0;
       s.timeRemaining = s.timeLimit;
       s.player.x = GameInit.WIDTH / 2;
       s.player.vx = 0;
+      s.player.tilt = 0;
+      s.player.steerAngle = 0;
       s.player.speed = level.baseSpeed;
     },
 
@@ -1824,6 +1837,8 @@
         if (el) {
           el.addEventListener("click", () => {
             SoundManager.playClick();
+            SoundManager.stopEngine();
+            SoundManager.stopMusic();
             GameInit.state.mode = "start";
             this.showScreen("start");
           });
