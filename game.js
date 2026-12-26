@@ -194,6 +194,7 @@
 
       // Check collisions
       Collision.checkAll(s);
+      SoundManager.updateEngine(s.player.speed, s.mode === "playing" && !s.falling);
 
       // Level 2+ countdown timer
       if (s.timeLimit > 0) {
@@ -300,6 +301,7 @@
           }
           this.spawnPopup(s.player.x, s.player.y - 44, "+120 GAP!", "#2ec4b6");
           this.spawnBurst(s.player.x, s.player.y, "#2ec4b6", 12);
+          SoundManager.playGapCrossed();
         }
 
         if (g.y > this.HEIGHT + 160) {
@@ -1577,7 +1579,12 @@
      ========================================================================== */
   const SoundManager = {
     enabled: localStorage.getItem("bridge_racer_sound") !== "off",
+    volume: Number(localStorage.getItem("bridge_racer_volume") ?? 70) / 100,
     ctx: null,
+    engineOsc: null,
+    engineGain: null,
+    musicTimer: null,
+    musicStep: 0,
 
     ensureContext() {
       if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
@@ -1589,17 +1596,28 @@
       }
     },
 
+    setVolume(pct) {
+      this.volume = Math.max(0, Math.min(1, pct / 100));
+      localStorage.setItem("bridge_racer_volume", String(Math.round(this.volume * 100)));
+      if (this.engineGain && this.ctx) {
+        this.engineGain.gain.setTargetAtTime(this.enabled ? 0.03 * this.volume : 0, this.ctx.currentTime, 0.05);
+      }
+    },
+
     toggle() {
       this.enabled = !this.enabled;
       localStorage.setItem("bridge_racer_sound", this.enabled ? "on" : "off");
       if (this.enabled) {
         this.playClick();
+      } else {
+        this.stopEngine();
+        this.stopMusic();
       }
       return this.enabled;
     },
 
     tone(freq, duration, type = "triangle", gainVal = 0.08) {
-      if (!this.enabled) return;
+      if (!this.enabled || this.volume <= 0) return;
       this.ensureContext();
       if (!this.ctx) return;
 
@@ -1607,13 +1625,62 @@
       const gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-      gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+      gain.gain.setValueAtTime(gainVal * this.volume, this.ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
 
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start();
       osc.stop(this.ctx.currentTime + duration);
+    },
+
+    updateEngine(speed, active) {
+      if (!active || !this.enabled || this.volume <= 0) {
+        this.stopEngine();
+        this.stopMusic();
+        return;
+      }
+      this.ensureContext();
+      if (!this.ctx) return;
+
+      if (!this.engineOsc) {
+        this.engineOsc = this.ctx.createOscillator();
+        this.engineGain = this.ctx.createGain();
+        this.engineOsc.type = "sawtooth";
+        this.engineGain.gain.value = 0.025 * this.volume;
+        this.engineOsc.connect(this.engineGain);
+        this.engineGain.connect(this.ctx.destination);
+        this.engineOsc.start();
+      }
+      const freq = 58 + (speed / 540) * 115;
+      this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.06);
+      this.engineGain.gain.setTargetAtTime(0.025 * this.volume, this.ctx.currentTime, 0.06);
+
+      if (!this.musicTimer) {
+        const bass = [110, 110, 130.8, 146.8, 110, 110, 164.8, 146.8];
+        this.musicTimer = setInterval(() => {
+          if (!this.enabled || GameInit.state.mode !== "playing") return;
+          const note = bass[this.musicStep % bass.length];
+          this.tone(note, 0.16, "triangle", 0.032);
+          this.musicStep++;
+        }, 230);
+      }
+    },
+
+    stopEngine() {
+      if (this.engineOsc) {
+        try { this.engineOsc.stop(); } catch (_) {}
+        this.engineOsc.disconnect();
+        this.engineOsc = null;
+        this.engineGain = null;
+      }
+    },
+
+    stopMusic() {
+      if (this.musicTimer) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
     },
 
     playClick() {
@@ -1625,6 +1692,11 @@
       setTimeout(() => this.tone(isBoost ? 920 : 1040, 0.12, "sine", 0.08), 55);
     },
 
+    playGapCrossed() {
+      this.tone(660, 0.1, "sine", 0.08);
+      setTimeout(() => this.tone(880, 0.16, "triangle", 0.09), 70);
+    },
+
     playCrash() {
       this.tone(130, 0.22, "sawtooth", 0.12);
     },
@@ -1633,6 +1705,18 @@
       this.tone(360, 0.12, "square", 0.06);
       setTimeout(() => this.tone(540, 0.14, "triangle", 0.08), 80);
       setTimeout(() => this.tone(720, 0.18, "sine", 0.08), 160);
+    },
+
+    playVictory() {
+      this.tone(523.2, 0.12, "triangle", 0.09);
+      setTimeout(() => this.tone(659.2, 0.12, "triangle", 0.09), 110);
+      setTimeout(() => this.tone(783.9, 0.28, "triangle", 0.1), 220);
+    },
+
+    playGameOver() {
+      this.tone(240, 0.18, "sawtooth", 0.09);
+      setTimeout(() => this.tone(185, 0.22, "sawtooth", 0.09), 150);
+      setTimeout(() => this.tone(130, 0.35, "sawtooth", 0.1), 320);
     },
   };
 
@@ -1705,6 +1789,13 @@
         SoundManager.toggle();
         this.syncSoundButton();
       });
+      const volSlider = document.getElementById("volumeSlider");
+      if (volSlider) {
+        volSlider.value = String(Math.round(SoundManager.volume * 100));
+        volSlider.addEventListener("input", () => {
+          SoundManager.setVolume(Number(volSlider.value));
+        });
+      }
 
       document.querySelectorAll(".level-card").forEach((card) => {
         card.addEventListener("click", () => {
@@ -1838,10 +1929,14 @@
       }
       this.els.clearScore.textContent = s.score.toLocaleString();
       this.els.nextLevelName.textContent = next.name;
+      SoundManager.stopEngine();
+      SoundManager.playVictory();
       this.showScreen("levelClear");
     },
 
     showGameOver(s) {
+      SoundManager.stopEngine();
+      SoundManager.playGameOver();
       if (this.els.gameOverBadge) {
         if (s.loseReason.startsWith("Time's up")) {
           this.els.gameOverBadge.textContent = "TIME EXPIRED";

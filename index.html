@@ -65,10 +65,13 @@
       <!-- Start / Main Menu Overlay -->
       <div class="overlay" id="startScreen">
         <div class="panel menu-panel">
-          <button class="sound-toggle" id="soundToggleBtn" type="button" aria-pressed="true" title="Toggle Sound">
-            <span class="sound-icon" id="soundIcon">🔊</span>
-            <span id="soundLabel">SOUND ON</span>
-          </button>
+          <div class="audio-controls">
+            <button class="sound-toggle" id="soundToggleBtn" type="button" aria-pressed="true" title="Toggle Sound">
+              <span class="sound-icon" id="soundIcon">🔊</span>
+              <span id="soundLabel">SOUND ON</span>
+            </button>
+            <input type="range" id="volumeSlider" class="volume-slider" min="0" max="100" value="70" aria-label="Master Volume" title="Master Volume" />
+          </div>
 
           <div class="badge">ARCADE 2D RACING</div>
           <h1 class="title">BRIDGE <span>RACER</span></h1>

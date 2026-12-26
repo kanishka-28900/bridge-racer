@@ -498,10 +498,17 @@ kbd {
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
-.sound-toggle {
+.audio-controls {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-toggle {
+  position: static;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -515,6 +522,12 @@ kbd {
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.volume-slider {
+  width: 72px;
+  accent-color: var(--accent-teal);
+  cursor: pointer;
 }
 
 .sound-toggle:hover {
