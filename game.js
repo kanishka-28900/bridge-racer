@@ -1728,6 +1728,16 @@
       document.getElementById("restartFromPauseBtn").addEventListener("click", () => GameInit.startNewGame(GameInit.state.levelIndex));
       document.getElementById("nextLevelBtn").addEventListener("click", () => GameInit.advanceLevel());
       document.getElementById("retryBtn").addEventListener("click", () => GameInit.startNewGame(GameInit.state.levelIndex));
+      ["menuFromPauseBtn", "menuFromClearBtn", "menuFromOverBtn"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener("click", () => {
+            SoundManager.playClick();
+            GameInit.state.mode = "start";
+            this.showScreen("start");
+          });
+        }
+      });
     },
 
     syncSoundButton() {
