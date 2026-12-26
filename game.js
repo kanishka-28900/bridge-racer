@@ -41,6 +41,7 @@
         falling: false,
         fallTimer: 0,
         fallSpin: 0,
+        loseReason: "",
         elapsed: 0,
         player: {
           x: this.WIDTH / 2,
@@ -146,6 +147,7 @@
         if (s.fallTimer >= 0.95) {
           s.falling = false;
           s.lives = 0;
+          s.loseReason = "You fell into the gap! Activate the bridge in time.";
           this.saveBestScore(s);
           s.mode = "gameOver";
           UIManager.showGameOver(s);
@@ -197,6 +199,7 @@
       if (s.timeLimit > 0) {
         s.timeRemaining = Math.max(0, s.timeRemaining - dt);
         if (s.timeRemaining <= 0) {
+          s.loseReason = "Time's up! Cross the finish line before the timer runs out.";
           SoundManager.playCrash();
           this.saveBestScore(s);
           s.mode = "gameOver";
@@ -1307,6 +1310,7 @@
             SoundManager.playCrash();
 
             if (s.lives <= 0) {
+              s.loseReason = "Fatal collision! Dodge oncoming traffic and road barriers.";
               GameInit.saveBestScore(s);
               s.mode = "gameOver";
               UIManager.showGameOver(s);
@@ -1365,6 +1369,7 @@
             SoundManager.playCrash();
 
             if (s.lives <= 0) {
+              s.loseReason = "Fatal collision! Dodge oncoming traffic and road barriers.";
               GameInit.saveBestScore(s);
               s.mode = "gameOver";
               UIManager.showGameOver(s);
@@ -1667,8 +1672,11 @@
 
         startBestScore: document.getElementById("startBestScore"),
         levelClearTitle: document.getElementById("levelClearTitle"),
+        levelClearSubtitle: document.getElementById("levelClearSubtitle"),
         clearScore: document.getElementById("clearScore"),
         nextLevelName: document.getElementById("nextLevelName"),
+        gameOverBadge: document.getElementById("gameOverBadge"),
+        gameOverReason: document.getElementById("gameOverReason"),
         finalScore: document.getElementById("finalScore"),
         finalBestScore: document.getElementById("finalBestScore"),
         finalLevel: document.getElementById("finalLevel"),
@@ -1813,13 +1821,29 @@
 
     showLevelClear(s) {
       const next = LevelManager.getNextLevel(s);
+      const bonus = 300 * (s.levelIndex + 1);
       this.els.levelClearTitle.textContent = `LEVEL ${s.levelIndex + 1} CLEAR!`;
+      if (this.els.levelClearSubtitle) {
+        this.els.levelClearSubtitle.textContent = `Awesome driving! You earned a +${bonus} level completion bonus.`;
+      }
       this.els.clearScore.textContent = s.score.toLocaleString();
       this.els.nextLevelName.textContent = next.name;
       this.showScreen("levelClear");
     },
 
     showGameOver(s) {
+      if (this.els.gameOverBadge) {
+        if (s.loseReason.startsWith("Time's up")) {
+          this.els.gameOverBadge.textContent = "TIME EXPIRED";
+        } else if (s.loseReason.startsWith("You fell")) {
+          this.els.gameOverBadge.textContent = "FELL IN GAP";
+        } else {
+          this.els.gameOverBadge.textContent = "CRASHED OUT";
+        }
+      }
+      if (this.els.gameOverReason) {
+        this.els.gameOverReason.textContent = s.loseReason || "You ran out of lives on the bridge.";
+      }
       this.els.finalScore.textContent = s.score.toLocaleString();
       this.els.finalBestScore.textContent = s.bestScore.toLocaleString();
       this.els.finalLevel.textContent = String(s.levelIndex + 1);
